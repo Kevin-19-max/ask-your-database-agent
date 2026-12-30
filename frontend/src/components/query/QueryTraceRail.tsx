@@ -45,8 +45,9 @@ function StageMark({ state }: { readonly state: StageState }) {
  * Query Trace Rail: vertical beside the sheet on wide screens, horizontal
  * strip on narrow screens. Reflects only service-reported progress.
  */
-export function QueryTraceRail({ record, className }: { readonly record: QueryRecord; readonly className?: string }) {
-  const { stages, indeterminate } = deriveTrace(record);
+export function QueryTraceRail({ record, className, demo }: { readonly demo?: boolean; readonly record: QueryRecord; readonly className?: string }) {
+  const { stages: allStages, indeterminate } = deriveTrace(record);
+  const stages = demo ? allStages.filter((stage) => stage.id !== "schema" && stage.id !== "confirm") : allStages;
   return (
     <div className={cn("relative", className)}>
       <div className="micro mb-3 hidden text-ink-3 lg:block">Trace</div>
@@ -77,7 +78,7 @@ export function QueryTraceRail({ record, className }: { readonly record: QueryRe
               </span>
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="flex items-baseline gap-1.5">
-                  <span className="font-mono text-micro text-ink-3">{s.index}</span>
+                  <span className="font-mono text-micro text-ink-3">{String(i + 1).padStart(2, "0")}</span>
                   <span
                     className={cn(
                       "text-compact",

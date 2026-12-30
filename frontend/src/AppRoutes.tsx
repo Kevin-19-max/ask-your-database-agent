@@ -14,6 +14,7 @@ import { MembersPage } from "./pages/workspace/MembersPage";
 import { RequestsPage } from "./pages/workspace/RequestsPage";
 import { InvitationsPage } from "./pages/workspace/InvitationsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { AccessPage } from "./pages/AccessPage";
 import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
@@ -36,12 +37,13 @@ function NoWorkspaceAccess() {
 }
 
 export function AppRoutes() {
-  const { workspaceId } = useApp();
+  const { workspaceId, services } = useApp();
+  const { invitations } = services.capabilities;
   return (
     <Routes>
       <Route element={<ApplicantShell />}>
-        <Route path="/join/:key" element={<JoinPage />} />
-        {!workspaceId && <Route path="*" element={<NoWorkspaceAccess />} />}
+        {invitations && <Route path="/join/:key" element={<JoinPage />} />}
+        {!workspaceId && <Route path="*" element={invitations ? <NoWorkspaceAccess /> : <AccessPage />} />}
       </Route>
       {workspaceId && (
         <Route element={<AppShell />}>
@@ -55,7 +57,7 @@ export function AppRoutes() {
             <Route index element={<WorkspaceDetailsPage />} />
             <Route path="members" element={<OwnerOnly><MembersPage /></OwnerOnly>} />
             <Route path="requests" element={<OwnerOnly><RequestsPage /></OwnerOnly>} />
-            <Route path="invitations" element={<OwnerOnly><InvitationsPage /></OwnerOnly>} />
+            {invitations && <Route path="invitations" element={<OwnerOnly><InvitationsPage /></OwnerOnly>} />}
           </Route>
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />

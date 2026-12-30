@@ -30,11 +30,14 @@ export function useAccessRequests() {
 }
 
 export function useDecideRequest() {
-  const { services, workspaceId } = useApp();
+  const { services, workspaceId, demo } = useApp();
   const client = useQueryClient();
   return useMutation({
     mutationFn: (v: { requestId: string; decision: "approve" | "reject" }) =>
       services.members.decideRequest(workspaceId ?? "", v.requestId, v.decision),
+    onSuccess: (request) => {
+      if (request.status === "approved") demo?.markApproved(request.requester.email);
+    },
     onSettled: () => {
       client.invalidateQueries({ queryKey: qk.requests(workspaceId ?? "none") });
       client.invalidateQueries({ queryKey: qk.members(workspaceId ?? "none") });

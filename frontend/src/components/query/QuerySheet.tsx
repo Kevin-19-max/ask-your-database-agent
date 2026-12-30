@@ -1,3 +1,4 @@
+import { useServices } from "../../services/context";
 import { useNavigate } from "react-router-dom";
 import { PencilLine, Square } from "lucide-react";
 import type { QueryRecord, Role } from "../../types/domain";
@@ -28,6 +29,7 @@ interface Props {
 
 /** The proof sheet: question → trace → SQL → (preview) → result. */
 export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Props) {
+  const { mode: serviceMode } = useServices();
   const navigate = useNavigate();
   const prefs = usePreferences();
   const cancel = useCancelRun();
@@ -37,11 +39,11 @@ export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Pr
 
   const elapsed = record.durationMs ?? (live ? Math.max(0, now - Date.parse(record.submittedAt)) : undefined);
   const stageLabel = TRACE_STAGES.find((s) => s.id === record.currentStage)?.label;
-  const canCancel = mode === "live" && live && record.requester.id === myUserId;
+  const canCancel = serviceMode === "mock" && mode === "live" && live && record.requester.id === myUserId;
   const isWrite = record.operation !== undefined && record.operation !== "SELECT";
   const cancelTooLate = cancel.isSuccess && cancel.data.status !== "cancelled";
 
-  const editAsNew = () => navigate("/query", { state: { draft: record.question } });
+  const editAsNew = () => navigate("/query", { state: { draft: record.question, userId: myUserId } });
   const showEditAsNew = record.status !== "in_progress" && record.status !== "awaiting_confirmation" && record.status !== "outcome_unknown";
 
   return (
@@ -82,7 +84,7 @@ export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Pr
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0 lg:sticky lg:top-6 lg:self-start">
-          <QueryTraceRail record={record} />
+          <QueryTraceRail record={record} demo={serviceMode === "api"} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">

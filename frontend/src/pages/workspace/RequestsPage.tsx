@@ -30,7 +30,7 @@ export function RequestsPage() {
           </Notice>
         )}
         {pending.length === 0 ? (
-          <EmptyState title="No pending requests.">Applicants who open a valid invitation and request access appear here.</EmptyState>
+          <EmptyState title="No pending requests.">New requests will appear here for review.</EmptyState>
         ) : (
           <ul className="flex flex-col border-t border-ink">
             {pending.map((r) => (

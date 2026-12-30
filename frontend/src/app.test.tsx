@@ -1,3 +1,5 @@
+import type { InfiniteData } from "@tanstack/react-query";
+import type { HistoryPage } from "./types/domain";
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -228,8 +230,8 @@ describe("persona switching", () => {
       const histories = queryClient.getQueryCache().findAll({ queryKey: ["ws", WS, "history"] });
       expect(histories.length).toBeGreaterThan(0);
       for (const q of histories) {
-        const data = q.state.data as { items: Array<{ requester: { id: string } }> } | undefined;
-        expect(data?.items.every((r) => r.requester.id === "u_regular") ?? true).toBe(true);
+        const data = q.state.data as InfiniteData<HistoryPage> | undefined;
+        expect(data?.pages.flatMap((page) => page.items).every((r) => r.requester.id === "u_regular")).toBe(true);
       }
     });
   });

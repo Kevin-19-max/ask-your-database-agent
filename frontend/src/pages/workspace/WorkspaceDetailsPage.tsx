@@ -1,19 +1,23 @@
+import { useServices } from "../../services/context";
 import { useCurrentWorkspace } from "../../hooks/useWorkspace";
 import { usePreferences } from "../../hooks/usePreferences";
 import { formatTimestamp } from "../../utils/format";
 import { ErrorNotice, Loading } from "../../components/ui/Feedback";
 import { SectionHeading } from "../../components/ui/misc";
 
-const PERMISSIONS: ReadonlyArray<readonly [string, string, string]> = [
-  ["Ask questions that read data (SELECT)", "Yes", "Yes"],
-  ["Change data (INSERT, UPDATE, DELETE)", "After preview and confirmation", "No"],
-  ["Schema changes (DDL) and other statements", "No", "No"],
-  ["View own history", "Yes", "Yes"],
-  ["View other members’ history", "Yes, this workspace", "No"],
-  ["Manage connection, members and invitations", "Yes", "No"],
-];
+function permissions(writes: boolean): ReadonlyArray<readonly [string, string, string]> {
+  return [
+    ["Ask questions that read data (SELECT)", "Yes", "Yes"],
+    ["Change data (INSERT, UPDATE, DELETE)", writes ? "After preview and confirmation" : "No", "No"],
+    ["Schema changes (DDL) and other statements", "No", "No"],
+    ["View own history", "Yes", "Yes"],
+    ["View other members’ history", "Yes, this workspace", "No"],
+    [writes ? "Manage connection, members and invitations" : "View members and decide access requests", "Yes", "No"],
+  ];
+}
 
 export function WorkspaceDetailsPage() {
+  const { capabilities } = useServices();
   const ws = useCurrentWorkspace();
   const prefs = usePreferences();
   if (ws.isLoading) return <Loading label="Loading workspace" />;
@@ -47,7 +51,7 @@ export function WorkspaceDetailsPage() {
               </tr>
             </thead>
             <tbody>
-              {PERMISSIONS.map(([a, o, r]) => (
+              {permissions(capabilities.writes).map(([a, o, r]) => (
                 <tr key={a} className="border-b border-rule last:border-b-0">
                   <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{a}</th>
                   <td className={isOwner ? "px-3 py-2 font-medium text-ink" : "px-3 py-2 text-ink-2"}>{o}</td>

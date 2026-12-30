@@ -1,11 +1,11 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.targets.base import QueryLimits, TargetDatabaseAdapter, TargetProviderNotImplemented
-from app.targets.sqlite import SQLiteTargetAdapter
+from app.targets.sqlite import DATABASE_NAME, SQLiteTargetAdapter
 
 
 class TargetDatabaseSettings(BaseSettings):
@@ -17,10 +17,19 @@ class TargetDatabaseSettings(BaseSettings):
 
     provider: Literal["sqlite", "postgresql"] = "sqlite"
     sqlite_root: Path = Field(default=Path("data/targets"), repr=False)
+    # V1 uses exactly one configured target database for the single workspace.
+    sqlite_database: str | None = Field(default=None, repr=False)
     busy_timeout_ms: int = Field(default=5000, ge=1, le=60000)
     statement_timeout_ms: int = Field(default=30000, ge=1, le=300000)
     max_rows: int = Field(default=1000, ge=1, le=100000)
     max_bytes: int = Field(default=5 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
+
+    @field_validator("sqlite_database")
+    @classmethod
+    def database_label(cls, value: str | None) -> str | None:
+        if value is not None and not DATABASE_NAME.fullmatch(value):
+            raise ValueError("Expected a target database filename, not a path")
+        return value
 
     def limits(self) -> QueryLimits:
         return QueryLimits(

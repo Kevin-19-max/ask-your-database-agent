@@ -1,3 +1,4 @@
+import { useServices } from "../../services/context";
 import { forwardRef, useId, useImperativeHandle, useLayoutEffect, useRef, type FormEvent } from "react";
 import { CornerDownLeft, X } from "lucide-react";
 import { LIMITS } from "../../utils/constants";
@@ -27,6 +28,7 @@ export const QueryComposer = forwardRef<QueryComposerHandle, Props>(function Que
   { value, onChange, onSubmit, busy, unavailableReason, databaseLabel, role, size = "regular", label = "Your question" },
   ref,
 ) {
+  const { writes } = useServices().capabilities;
   const id = useId();
   const taRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => taRef.current?.focus() }), []);
@@ -67,7 +69,7 @@ export const QueryComposer = forwardRef<QueryComposerHandle, Props>(function Que
             }
           }}
           rows={size === "display" ? 3 : 2}
-          placeholder="e.g. Show me the top 10 customers by revenue."
+          placeholder={writes ? "e.g. Show me the top 10 customers by revenue." : "Choose a question below to try the demo."}
           aria-invalid={over || undefined}
           aria-describedby={`${id}-count ${id}-hint${unavailableReason ? ` ${id}-why` : ""}`}
           disabled={Boolean(unavailableReason)}
@@ -80,11 +82,12 @@ export const QueryComposer = forwardRef<QueryComposerHandle, Props>(function Que
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           <p id={`${id}-note`} className="text-compact text-ink-2">
-            Each question stands alone. Include names, dates and filters.
+            {writes ? "Each question stands alone. Include names, dates and filters."
+              : "Only the examples below run. History is stored in plain text. Do not enter sensitive data."}
           </p>
           <p id={`${id}-hint`} className="font-mono text-micro tracking-[0.04em] text-ink-3 uppercase">
             {databaseLabel ? <>Asks <span className="text-ink">{databaseLabel}</span> · </> : null}
-            {role === "owner" ? "Reads run directly · changes need your confirmation" : role === "regular" ? "Read-only access · questions that change data are refused" : null}
+            {!writes ? "Read-only access" : role === "owner" ? "Reads run directly · changes need your confirmation" : role === "regular" ? "Read-only access · questions that change data are refused" : null}
           </p>
           {unavailableReason && (
             <p id={`${id}-why`} className="text-compact text-warn" role="note">

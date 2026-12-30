@@ -25,11 +25,32 @@ export function SimulatedBadge({ className }: { readonly className?: string }) {
   );
 }
 
-/** Demo persona switcher. Mock mode only; explicitly not authentication. */
+/** Demo persona switcher; explicitly not authentication. */
 export function PersonaSwitcher({ compact = false }: { readonly compact?: boolean }) {
-  const { services, persona, setPersona } = useApp();
+  const { services, persona, setPersona, demo } = useApp();
   const navigate = useNavigate();
   const id = useId();
+  if (demo) return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label className="micro text-ink-3" htmlFor={id}>Demo persona / not sign-in</label>
+      <select
+        id={id}
+        className="h-10 w-full rounded-ctl border border-rule-strong bg-sheet px-1 text-compact text-ink"
+        value={services.session.user.email}
+        onChange={(event) => {
+          demo.select(event.target.value);
+          navigate("/", { replace: true });
+        }}
+      >
+        {demo.choices.map(({ identifier, role }) => (
+          <option key={identifier} value={identifier}>
+            {identifier} / {PERSONAS.find((p) => p.id === role)?.label}
+          </option>
+        ))}
+      </select>
+      <span className="text-compact text-ink-2">{PERSONAS.find((p) => p.id === persona)?.label} / Local demo</span>
+    </div>
+  );
   if (services.mode !== "mock") return null;
 
   const choose = (p: Role) => {

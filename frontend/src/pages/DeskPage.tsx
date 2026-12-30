@@ -11,6 +11,14 @@ import { ErrorNotice, Loading, Notice } from "../components/ui/Feedback";
 import { SectionHeading } from "../components/ui/misc";
 import { ButtonLink } from "../components/ui/Button";
 
+const DEMO_PROCESS = [
+  ["01", "Asked", "Your question is saved to history as plain text."],
+  ["02", "SQL", "The server matches a supported question to a fixed SELECT."],
+  ["03", "Checked", "The read-only policy checks the statement."],
+  ["04", "Ran", "The database runs the query with time and row limits."],
+  ["05", "Result", "The table is saved with your question."],
+] as const;
+
 const PROCESS = [
   ["01", "Asked", "Your question is recorded as a standalone request."],
   ["02", "Schema", "Relevant tables and columns are discovered."],
@@ -53,7 +61,7 @@ function SetupSheet() {
 }
 
 export function DeskPage() {
-  const { ws, line, role, unavailableReason, submit, busy, error } = useAsk();
+  const { capabilities, ws, line, role, unavailableReason, submit, busy, error } = useAsk();
   const [draft, setDraft] = useState("");
   const composer = useRef<QueryComposerHandle>(null);
   const examples = useExamples();
@@ -76,7 +84,7 @@ export function DeskPage() {
             </h1>
           </header>
 
-          {role === "owner" && notConfigured && <SetupSheet />}
+          {capabilities.connectionManagement && role === "owner" && notConfigured && <SetupSheet />}
 
           <QueryComposer
             ref={composer}
@@ -129,7 +137,7 @@ export function DeskPage() {
           <section aria-labelledby="process-title">
             <SectionHeading id="process-title" index="C" title="How a question runs" />
             <ol className="mt-1">
-              {PROCESS.map(([n, t, d]) => (
+              {(capabilities.writes ? PROCESS : DEMO_PROCESS).map(([n, t, d]) => (
                 <li key={n} className="grid grid-cols-[28px_1fr] gap-x-2 border-b border-rule py-2 last:border-b-0">
                   <span className="font-mono text-micro text-ink-3">{n}</span>
                   <span className="text-compact text-ink">

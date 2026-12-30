@@ -16,13 +16,25 @@ export function Brand({ compact = false }: { readonly compact?: boolean }) {
       </span>
       <span className="flex min-w-0 flex-col leading-none">
         <span className="truncate font-serif text-[17px] leading-5 text-ink">Ask Your Database</span>
-        <span className={cn("micro truncate text-ink-3", compact && "hidden sm:block")}>Proof sheet · PostgreSQL</span>
+        <span className={cn("micro truncate text-ink-3", compact && "hidden sm:block")}>Proof sheet</span>
       </span>
     </div>
   );
 }
 
 export function WorkspaceSwitcher() {
+  const { services } = useApp();
+  const { data: ws } = useCurrentWorkspace();
+  if (services.mode === "mock") return <MockWorkspaceSwitcher />;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="micro text-ink-3">Workspace</span>
+      <span className="break-words font-serif text-panel text-ink">{ws?.name}</span>
+    </div>
+  );
+}
+
+function MockWorkspaceSwitcher() {
   const { workspaceId, setWorkspaceId } = useApp();
   const { data: list } = useWorkspaces();
   const { data: ws } = useCurrentWorkspace();

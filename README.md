@@ -1,12 +1,14 @@
 # Ask Your Database Agent
 
 The SRS baseline is `Ask Your Database Agent - SRS.md`, version 1.1 (draft).
-The backend currently implements the application database integration foundation (PostgreSQL for
-deployment, SQLite for local development and tests), backend workspace authorization services,
-and a read-only SQLite target adapter with a SELECT-only policy. Authentication, HTTP business
-endpoints, encryption services, the PostgreSQL target adapter, SQL generation, LangGraph and MCP
-are not implemented. Do not expose this foundation as a complete product, and do not treat the
-SQLite configuration as production-ready.
+The simplified V1 is a **local demo**: one workspace, one configured SQLite target and predefined
+users. Follow [the SQLite setup](#local-development-with-sqlite-powershell) for React and FastAPI.
+PostgreSQL remains the default application database provider; scripts 08/09 are unchanged.
+
+**Not production-ready:** anyone with access to the demo can choose the Owner. Keep both servers
+on `127.0.0.1`. Only use sample data. Question text, SQL and result snapshots are **not encrypted**.
+There is no real authentication, public registration, password recovery, invitation flow, workspace
+creation UI, connection management, write execution, LangGraph, MCP or PostgreSQL target adapter.
 
 ## Database boundaries
 
@@ -25,7 +27,7 @@ SQLite configuration as production-ready.
   is NOLOGIN. Do not use `postgres`, `ayda_owner`, auditor or target credentials for the backend.
   Deployment must enforce least privilege and separate network/credential access.
 
-## Install and run (PowerShell)
+## PostgreSQL application database (PowerShell)
 
 Requires Python 3.11+ with venv/pip and reachable PostgreSQL provisioned with 08/09.
 No schema creation, migrations, bootstrap, seed insertion or target SQL occurs on startup.
@@ -75,13 +77,36 @@ $env:AYDA_APP_DB_SQLITE_PATH = 'data\ask_your_database_agent.db'   # optional; t
 .\.venv\Scripts\python.exe -m app.database.sqlite_migrations upgrade
 .\.venv\Scripts\python.exe -m app.database.sqlite_migrations status
 
-# Optional: a small sample target (customer) database in data\targets\sample.db
+# Enable V1 for this shell. Seed once, on an empty development database only.
+$env:AYDA_ENVIRONMENT = 'development'
+$env:AYDA_DEV_PERSONAS = 'true'
+./.venv/Scripts/python.exe -m app.seed
+
+# Configure one target. Run the sample creation command only once.
+$env:AYDA_TARGET_SQLITE_DATABASE = 'sample.db'
 $env:AYDA_TARGET_SQLITE_ROOT = 'data\targets'                     # optional; this is the default
 .\.venv\Scripts\python.exe -m app.targets.sample
 
 # Start FastAPI, then check http://127.0.0.1:8000/health/ready
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
+
+In another PowerShell window, with Node and npm available, run:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite proxies `/api/v1` to FastAPI on port 8000. The normal
+production build disables demo selection. The [frontend guide](frontend/README.md) also describes
+an explicit offline mock mode, separate from the V1 demo.
+
+On later runs, set the same environment variables and start both servers. Skip the seed and
+sample commands: they refuse to overwrite existing data. The seed is one transaction, reads
+`database/seeds/v1_demo.json` (or `--file PATH`) and never runs on startup. It creates one Owner,
+three Regular Users and three Applicants, two already pending and one ready to request access.
 
 Relative paths resolve against the current directory, so start the server from the repository
 root. Environment variables are set for the current PowerShell window only. To switch back to
@@ -94,10 +119,51 @@ the PostgreSQL variables shown above.
 | `AYDA_APP_DB_SQLITE_PATH` | `data/ask_your_database_agent.db` | Application database file |
 | `AYDA_APP_DB_SQLITE_BUSY_TIMEOUT_MS` | `5000` | Wait for a competing writer before returning 503 |
 | `AYDA_APP_DB_POOL_*` | as PostgreSQL | Also bound the SQLite connection pool |
+| `AYDA_ENVIRONMENT` | `production` | `development`, `test` or `production` |
+| `AYDA_DEV_PERSONAS` | `false` | Only allowed in development; no sign-in or real credentials |
+| `AYDA_TARGET_SQLITE_DATABASE` | unset | Filename only, e.g. `sample.db`, separate from the application DB |
 | `AYDA_TARGET_PROVIDER` | `sqlite` | `sqlite`; `postgresql` is planned and refused |
 | `AYDA_TARGET_SQLITE_ROOT` | `data/targets` | Only directory target files may be opened from |
 | `AYDA_TARGET_STATEMENT_TIMEOUT_MS` | `30000` | Target query time limit |
 | `AYDA_TARGET_MAX_ROWS` / `AYDA_TARGET_MAX_BYTES` | `1000` / `5242880` | Result caps (truncated, flagged) |
+
+### Using the demo
+
+1. On the Desk, choose **Which products are in stock?** and run it. The four examples map to fixed
+   server-side SELECTs against the sample schema. No raw SQL is accepted for execution. Unmatched
+   questions are saved as `not_generated` without executing anything. There is no general NL-to-SQL.
+2. Switch personas in the side rail or **Index** drawer. Applicants can request access or refresh
+   their status. As the Owner, open **Workspace > Access requests** to approve or reject. Approval
+   creates membership in the same transaction; rejection permits a new request.
+3. Switch back to an approved user. They can ask read-only questions and see their own history.
+   The Owner sees all workspace history. Opening a snapshot does not run the query again.
+
+### V1 contract
+
+The default `IdentityProvider` resolves nobody. Only when both development settings are enabled does
+`X-AYDA-Dev-Persona` select an existing sign-in identifier. It is not proof of identity. The server
+loads active membership for each protected operation. Replace this provider with verified sessions
+before a pilot. Never expose demo users or persona headers as production authentication.
+
+| Endpoint under `/api/v1` | Access and behavior |
+|---|---|
+| `GET /dev/personas` | Development selector only; otherwise 404 |
+| `GET /me` | Identity, role, own latest request, workspace only for members |
+| `GET /workspace` | Members: connection status and sample questions; only Owner receives provider and database label |
+| `GET /workspace/members` | Owner: membership states and roles |
+| `GET /workspace/access-requests` | Owner: optional `status` filter |
+| `POST /workspace/access-requests/{id}/approve` or `/reject` | Owner: decide one pending request |
+| `POST /access-requests`, `GET /access-requests/mine` | Create a request as an applicant or read your own latest status |
+| `POST /queries` | Member: JSON `{"question":"Which products are in stock?"}`; synchronous, returns the recorded outcome |
+| `GET /queries?limit=20&before=42`, `GET /queries/{id}` | Role-scoped summaries and detail; use `next_before` for the next page |
+
+See `/docs` for response models. Unknown identities get 401, forbidden roles 403, out-of-scope
+history details 404 and duplicate pending requests 409. Errors include a correlation ID.
+
+The workflow commits the question before execution, then stores status, timing, SQL when available,
+error code and capped typed results. `PlaintextHistoryCodec` prefixes values with `plain:v1:` in the
+existing `*_encrypted` columns so a future migration can distinguish these **unencrypted** rows.
+Only development/test permit that codec. Encryption and existing-data migration remain deferred.
 
 ### How SQLite support works
 
@@ -130,9 +196,7 @@ the application database), a conservative lexical policy (one statement, must st
 an allowlist of functions (blocking `sqlite_*`/`pragma_*` tables, `load_extension`, `randomblob`,
 `zeroblob`, …), ATTACH disabled, `trusted_schema=OFF`, a progress-handler time limit, and row/byte
 caps. Target files are addressed by name only and must sit directly inside `AYDA_TARGET_SQLITE_ROOT`.
-Errors are fixed messages without SQL, driver text or filesystem paths. The LLM never receives
-credentials or a database handle; MCP remains responsible for schema discovery and does not execute
-customer SQL. No HTTP route exposes this yet because authentication does not exist.
+Error messages omit SQL, driver text and filesystem paths. Only the backend selects a target.
 
 ### SQLite limitations (compared with PostgreSQL)
 
@@ -173,12 +237,11 @@ migrated automatically.
   Recycling is not a background idle-connection reaper. Each worker has its own configured pool.
 - `backend/app/models/`: all ten tables, actual column types/defaults, ALWAYS identity keys,
   timestamp time zones, checks, unique constraints, fourteen restrictive FKs and named indexes.
-  Enum-like fields remain TEXT + CHECK, not PostgreSQL enum types. BYTEA remains opaque encrypted
-  envelopes; this task does not implement encryption/decryption or pretend arbitrary bytes are secure.
-- `backend/app/repositories/`: fixed readiness metadata query and insert-only audit persistence.
+  Enum-like fields remain TEXT + CHECK, not PostgreSQL enum types. The existing history BYTEA/BLOB columns store versioned plaintext in the demo.
+- `backend/app/repositories/`: readiness, scoped workspace, request and history access, and insert-only audit persistence.
   Audit uses an inline Core INSERT without RETURNING/identity retrieval, because the service cannot
   SELECT audit data. Do not use ORM `add(AuditEvent(...))` or generic audit read/update repositories.
-- `backend/app/services/`: readiness orchestration; no business workflows yet.
+- `backend/app/services/`: readiness, authorization, membership decisions, SELECT workflow and scoped history.
 - `backend/app/main.py`: lazy settings at startup, threadpool lifecycle probes/disposal, health routes
   and safe database error envelopes with server-generated correlation IDs. AnyIO is pinned explicitly
   for cancellation-shielded disposal. Startup and shutdown SQLAlchemy failures are sanitized.
@@ -244,13 +307,14 @@ layer is tested independently, plus timeout, truncation and path-escape cases).
 
 Actual status on this development host (Python 3.13.17, SQLite 3.50.4, Windows):
 
-- `python -m pytest backend/tests`: **186 passed** (69 pre-existing + 117 SQLite/target tests).
+- `python -m pytest backend/tests`: **244 passed** (including V1 API, seed and history tests).
   One pre-existing test parsed `timestamptz,` with its trailing comma; the test parser was fixed.
 - `python -m ruff check backend`: passed.
 - `python -m ruff format --check backend`: the new files are formatted; pre-existing files were
   never ruff-formatted and still report differences. They were not mass-reformatted.
 - SQLite end-to-end smoke test: migration CLI, sample target creation, Uvicorn startup and
-  `/health/ready` returned 200.
+  `/health/ready` returned 200. Browser smoke covered a request, approval, read-only SELECT,
+  requester isolation and an Owner reopening a stored snapshot through the Vite proxy.
 - Existing `tests/verify_database.ps1 -StaticOnly`: not rerun. Previously blocked by Windows
   script execution policy; no policy bypass or policy change was attempted.
 - Live PostgreSQL bootstrap/SQL tests and SQLAlchemy integration tests: **NOT RUN**; no PostgreSQL

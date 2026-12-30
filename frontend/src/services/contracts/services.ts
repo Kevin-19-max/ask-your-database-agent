@@ -26,7 +26,7 @@ import type {
 
 export interface SessionInfo {
   readonly user: UserRef;
-  /** Demo persona — a mock-only construct, not authentication. */
+  /** Demo persona — a local-only construct, not authentication. */
   readonly persona: Role;
 }
 
@@ -134,8 +134,30 @@ export interface UserPreferences {
   readonly reduceMotion: boolean;
 }
 
+/**
+ * Features the active implementation supports. V1 (API mode) deliberately omits onboarding,
+ * invitations, connection management, member removal, workspace rename and writes; screens
+ * hide those controls instead of offering actions that would fail.
+ */
+export interface Capabilities {
+  readonly invitations: boolean;
+  readonly connectionManagement: boolean;
+  readonly memberRemoval: boolean;
+  readonly workspaceRename: boolean;
+  readonly writes: boolean;
+}
+
+export const ALL_CAPABILITIES: Capabilities = {
+  invitations: true,
+  connectionManagement: true,
+  memberRemoval: true,
+  workspaceRename: true,
+  writes: true,
+};
+
 export interface Services {
   readonly mode: "mock" | "api";
+  readonly capabilities: Capabilities;
   readonly session: SessionInfo;
   readonly workspaces: WorkspaceService;
   readonly connection: ConnectionService;

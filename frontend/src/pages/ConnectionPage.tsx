@@ -81,6 +81,7 @@ function OwnerConnection() {
 }
 
 function MemberConnection() {
+  const { services } = useApp();
   const line = useConnectionLine();
   if (line.isLoading) return <Loading label="Reading connection" />;
   if (line.isError) return <ErrorNotice error={line.error} />;
@@ -91,11 +92,13 @@ function MemberConnection() {
       <SectionHeading id="status-h" index="01" title="Status" />
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         <MetaItem label="State">{CONNECTION_STATUS_LABEL[d.status]}</MetaItem>
-        <MetaItem label="Database">{d.databaseLabel ?? "—"}</MetaItem>
+        {d.databaseLabel && <MetaItem label="Database">{d.databaseLabel}</MetaItem>}
         <MetaItem label="Your access">Read only</MetaItem>
       </dl>
       <p className="max-w-2xl text-compact text-ink-2">
-        Connection settings and credentials are managed by the workspace Owner and are not visible to members.
+        {services.capabilities.connectionManagement
+          ? "Connection settings and credentials are managed by the workspace Owner and are not visible to members."
+          : "The backend configures one read-only database for this workspace."}
         {d.status !== "connected" && " Contact the Owner if questions cannot be submitted."}
       </p>
     </section>
@@ -103,16 +106,17 @@ function MemberConnection() {
 }
 
 export function ConnectionPage() {
+  const { services } = useApp();
   const ws = useCurrentWorkspace();
   if (ws.isLoading) return <Loading label="Opening connection" />;
   if (ws.isError) return <ErrorNotice error={ws.error} />;
-  const isOwner = ws.data?.myRole === "owner";
+  const canManage = services.capabilities.connectionManagement && ws.data?.myRole === "owner";
   return (
     <div className="flex flex-col gap-10">
       <PageHeader index="04 · Connection" title="Database connection">
-        {isOwner ? "Connect, test and manage the PostgreSQL database this workspace queries." : "The status of the database this workspace queries."}
+        {canManage ? "Connect, test and manage the PostgreSQL database this workspace queries." : "The status of the database this workspace queries."}
       </PageHeader>
-      {isOwner ? <OwnerConnection /> : <MemberConnection />}
+      {canManage ? <OwnerConnection /> : <MemberConnection />}
     </div>
   );
 }

@@ -201,6 +201,7 @@ export interface QueryRecord {
 }
 
 export interface HistoryFilter {
+  readonly before?: number;
   readonly search?: string;
   readonly status?: QueryStatus | "";
   readonly operation?: SqlOperation | "";
@@ -210,6 +211,7 @@ export interface HistoryFilter {
 }
 
 export interface HistoryPage {
+  readonly nextBefore?: number;
   readonly items: readonly QueryRecord[];
   readonly total: number;
 }

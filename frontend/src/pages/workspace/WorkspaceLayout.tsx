@@ -1,3 +1,4 @@
+import { useServices } from "../../services/context";
 import { NavLink, Outlet } from "react-router-dom";
 import { useCurrentWorkspace } from "../../hooks/useWorkspace";
 import { cn } from "../../utils/cn";
@@ -11,17 +12,18 @@ const TABS = [
 ] as const;
 
 export function WorkspaceLayout() {
+  const { invitations } = useServices().capabilities;
   const ws = useCurrentWorkspace();
   const isOwner = ws.data?.myRole === "owner";
   return (
     <div className="flex flex-col gap-8">
       <PageHeader index="05 · Workspace" title={ws.data?.name ?? "Workspace"}>
-        {isOwner ? "Workspace details, members, access requests and invitations." : "Details of this workspace and your role in it."}
+        {isOwner ? "Workspace details, members and access requests." : "Details of this workspace and your role in it."}
       </PageHeader>
       {isOwner && (
         <nav aria-label="Workspace sections" className="relative -mt-4 overflow-x-auto border-b border-rule">
           <ul className="flex min-w-max">
-            {TABS.map((t) => (
+            {TABS.filter((t) => invitations || t.to !== "/workspace/invitations").map((t) => (
               <li key={t.to}>
                 <NavLink
                   to={t.to}

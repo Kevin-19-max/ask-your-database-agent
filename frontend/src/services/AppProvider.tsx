@@ -2,23 +2,32 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import type { Role } from "../types/domain";
 import type { Services } from "./contracts/services";
-import { AppContext, type AppContextValue } from "./context";
+import { AppContext, type AppContextValue, type DemoIdentity } from "./context";
 import { createServices, DEFAULT_WORKSPACE_ID } from "./index";
 import { createQueryClient } from "./queryClient";
 
 interface Props {
   readonly children: ReactNode;
   readonly initialPersona?: Role;
+  readonly initialWorkspaceId?: string;
+  readonly demo?: DemoIdentity;
   readonly queryClient?: QueryClient;
-  /** Test seam: inject services built for a persona. */
+  /** Use the server-resolved identity in API mode or inject services in tests. */
   readonly servicesFactory?: (persona: Role) => Services;
 }
 
-export function AppProvider({ children, initialPersona = "owner", queryClient, servicesFactory = createServices }: Props) {
+export function AppProvider({
+  children,
+  initialPersona = "owner",
+  initialWorkspaceId = DEFAULT_WORKSPACE_ID,
+  demo,
+  queryClient,
+  servicesFactory = createServices,
+}: Props) {
   const [client] = useState(() => queryClient ?? createQueryClient());
   const [persona, setPersonaState] = useState<Role>(initialPersona);
   const [workspaceId, setWorkspaceIdState] = useState<string | null>(
-    initialPersona === "applicant" ? null : DEFAULT_WORKSPACE_ID,
+    initialPersona === "applicant" ? null : initialWorkspaceId,
   );
   const services = useMemo(() => servicesFactory(persona), [servicesFactory, persona]);
 
@@ -38,8 +47,8 @@ export function AppProvider({ children, initialPersona = "owner", queryClient, s
   }, [client]);
 
   const value = useMemo<AppContextValue>(
-    () => ({ services, persona, setPersona, workspaceId, setWorkspaceId }),
-    [services, persona, setPersona, workspaceId, setWorkspaceId],
+    () => ({ demo, services, persona, setPersona, workspaceId, setWorkspaceId }),
+    [demo, services, persona, setPersona, workspaceId, setWorkspaceId],
   );
 
   return (

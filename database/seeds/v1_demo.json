@@ -1,0 +1,13 @@
+{
+  "description": "V1 demonstration data: one workspace, one Owner, Regular Users and Applicants. Development only. Sign-in is disabled for every seeded user; identities are selected with the development persona selector.",
+  "workspace": {"name": "Northwind Trading"},
+  "users": [
+    {"sign_in_identifier": "amara.owner@demo.local", "role": "owner"},
+    {"sign_in_identifier": "jonas.weber@demo.local", "role": "regular_user"},
+    {"sign_in_identifier": "priya.nair@demo.local", "role": "regular_user"},
+    {"sign_in_identifier": "marco.rossi@demo.local", "role": "regular_user"},
+    {"sign_in_identifier": "lena.fischer@demo.local", "role": "applicant", "access_request": "pending"},
+    {"sign_in_identifier": "sam.okafor@demo.local", "role": "applicant", "access_request": "pending"},
+    {"sign_in_identifier": "noor.haddad@demo.local", "role": "applicant", "access_request": null}
+  ]
+}

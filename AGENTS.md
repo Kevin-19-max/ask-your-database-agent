@@ -4,7 +4,7 @@
 - Application persistence is `ask_your_database_agent.application` (scripts 08/09).
   `ask_your_database.app` (01–07) is an optional target fixture, never application persistence.
 - Backend: Python 3.11+, SQLAlchemy 2.0 synchronous Psycopg 3, Pydantic Settings.
-  Configure only via `AYDA_APP_DB_*`; dotenv is not automatically loaded. See root README.
+  Application DB settings use `AYDA_APP_DB_*`; dotenv is not automatically loaded. See root README.
 - `AYDA_APP_DB_PROVIDER=sqlite` is for local development/tests only (default stays `postgresql`).
   SQLite schema = numbered SQL files in `backend/app/database/sqlite_migrations/` applied with
   `python -m app.database.sqlite_migrations upgrade`; never on startup, never via create_all.
@@ -24,8 +24,11 @@
   permission, including RETURNING. Do not use generic CRUD or ORM identity retrieval for audit rows.
 - Use function-scoped session dependencies so commit completes before a success response. Never
   return ORM models directly, log raw database errors/DSNs/parameters, or share sessions across tasks.
-- No target engines, authentication, encryption services, LangGraph, MCP or query execution are
-  implemented. Future business repositories must enforce trusted workspace/requester scope.
+- V1 `/api/v1`: one workspace and one target. Resolve identity through `IdentityProvider` and
+  authorize per request. Development personas are not authentication. Never expose them remotely.
+  `python -m app.seed` is explicit, development-only, for an empty database. Use sample data only:
+  history is plaintext in development/test; production authentication and encryption are deferred.
+  Fixed demo questions run through the SELECT policy. Never accept SQL from clients.
 - Database SQL verification is Windows-only via `tests/verify_database.ps1`, using its own disposable
   cluster. Do not run SQL assertion files against an existing service. Never bypass execution policy.
 - Python 3.13 is available in `.venv`; unit/SQLite tests and ruff check run and pass. PostgreSQL is
@@ -40,7 +43,7 @@
 - Frontend (`frontend/`): React 19 + TS strict + Vite 8 + Tailwind v4 (`@theme` in `src/index.css`).
   Commands inside `frontend/`: `npm run lint`, `npm run build`, `npm test` (Vitest + jsdom). Node was not
   installed system-wide on the implementation host; a portable Node 26 LTS was used from `~/.local/node`.
-  Mock services only (`SIMULATED DATA`); UI must not import `services/mock/*` — use hooks and the contracts
-  in `services/contracts`, composed in `services/index.ts`. See `frontend/README.md` for the demo guide.
+  Vite dev uses the local V1 API by default. Explicit `VITE_AYDA_SERVICE_MODE=mock` is the isolated
+  simulated preview. Use service contracts and hooks in UI code, not mock internals.
 - Disposal assumes graceful request draining; engine.dispose does not close checked-out sessions.
   No-connection SQLAlchemy transaction-event tests remain unit tests, not PostgreSQL integration.

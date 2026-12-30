@@ -54,13 +54,11 @@ export function ApplicantShell() {
           <Outlet />
         </div>
       </main>
-      {services.mode === "mock" && (
-        <footer className="border-t border-rule px-4 py-4 sm:px-8">
-          <div className="mx-auto max-w-xs">
-            <PersonaSwitcher compact />
-          </div>
-        </footer>
-      )}
+      <footer className="border-t border-rule px-4 py-4 sm:px-8">
+        <div className="mx-auto max-w-xs">
+          <PersonaSwitcher compact />
+        </div>
+      </footer>
     </div>
   );
 }

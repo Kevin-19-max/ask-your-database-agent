@@ -45,7 +45,7 @@ export function ConnectionLine() {
       {data && (
         <>
           <Seg label="WS" className="hidden md:inline-flex">{data.workspaceName}</Seg>
-          <Seg label="DB">{data.databaseLabel ?? "—"}</Seg>
+          {(mock || data.databaseLabel) && <Seg label="DB">{data.databaseLabel ?? "—"}</Seg>}
           {data.host && <Seg label="Host" className="hidden xl:inline-flex">{data.host}</Seg>}
           <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", STATUS_GLYPH[data.status].tone)}>
             <Glyph glyph={STATUS_GLYPH[data.status].glyph} />

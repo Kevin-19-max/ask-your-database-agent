@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -9,6 +10,10 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
+from app.api.errors import install_error_handlers
+from app.api.v1.routes import router as v1_router
+from app.api.v1.runtime import V1Runtime
+from app.core.config import ApiSettings
 from app.database.errors import (
     ApplicationDatabaseBusy,
     ApplicationDatabaseConfigurationError,
@@ -23,11 +28,39 @@ from app.database.logging import (
     log_database_event,
 )
 from app.database.session import ApplicationDatabase
+from app.history.codec import PlaintextHistoryCodec
+from app.identity import DevelopmentPersonaProvider, NoIdentityProvider
 from app.services.application_database import ApplicationDatabaseService
+from app.services.read_only_query import DemoSqlGenerator, SqlGenerator, UnavailableSqlGenerator
 from app.settings import ApplicationDatabaseSettings
+from app.targets.factory import TargetDatabaseSettings
+
+api_logger = logging.getLogger("ayda.api")
 
 
-def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
+def build_runtime(
+    api: ApiSettings, targets: TargetDatabaseSettings, generator: SqlGenerator | None
+) -> V1Runtime:
+    if api.dev_personas:
+        api_logger.warning(
+            "Development persona selection is enabled. This is not authentication; "
+            "never expose this server beyond the local machine."
+        )
+    return V1Runtime(
+        identity=DevelopmentPersonaProvider() if api.dev_personas else NoIdentityProvider(),
+        targets=targets,
+        generator=generator or (DemoSqlGenerator() if api.dev_personas else UnavailableSqlGenerator()),
+        codec=PlaintextHistoryCodec() if api.plaintext_history_allowed else None,
+    )
+
+
+def create_app(
+    settings: ApplicationDatabaseSettings | None = None,
+    *,
+    api_settings: ApiSettings | None = None,
+    target_settings: TargetDatabaseSettings | None = None,
+    generator: SqlGenerator | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         configure_database_logging()
@@ -36,10 +69,21 @@ def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
         try:
             try:
                 configuration = settings if settings is not None else ApplicationDatabaseSettings()
+                v1_runtime = build_runtime(
+                    api_settings if api_settings is not None else ApiSettings(),
+                    target_settings if target_settings is not None else TargetDatabaseSettings(),
+                    generator,
+                )
             except ValidationError:
                 log_database_event("configuration_invalid", error_code="invalid_configuration")
                 raise RuntimeError("Application database configuration is invalid.") from None
             try:
+                targets = v1_runtime.targets
+                if configuration.provider == targets.provider == "sqlite" and targets.sqlite_database:
+                    target = targets.sqlite_root.expanduser() / targets.sqlite_database
+                    app_file = configuration.sqlite_file()
+                    if target.exists() and app_file.exists() and target.samefile(app_file):
+                        raise RuntimeError("The target and application databases must be different files.")
                 database = ApplicationDatabase(configuration)
                 await run_in_threadpool(ApplicationDatabaseService(database).check_readiness)
             except (ApplicationDatabaseError, SQLAlchemyError) as error:
@@ -49,6 +93,7 @@ def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
                 log_database_event("startup_failed", error_code=safe_error.code)
                 raise RuntimeError("Application database is not ready.") from None
             application.state.application_database = database
+            application.state.v1 = v1_runtime
             log_database_event("ready")
             yield
         finally:
@@ -61,6 +106,7 @@ def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
                             raise RuntimeError("Application database shutdown failed.") from None
             finally:
                 application.state.application_database = None
+                application.state.v1 = None
                 correlation_id.reset(token)
 
     application = FastAPI(title="Ask Your Database Agent", lifespan=lifespan, debug=False)
@@ -102,6 +148,8 @@ def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
         ApplicationDatabaseService(request.app.state.application_database).check_readiness()
         return {"status": "ready"}
 
+    install_error_handlers(application)
+    application.include_router(v1_router)
     return application
 
 

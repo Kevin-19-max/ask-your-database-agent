@@ -18,7 +18,7 @@ export function useQueryRecord(queryId: string | undefined) {
   });
 
   useEffect(() => {
-    if (!workspaceId || !queryId) return;
+    if (!workspaceId || !queryId || services.mode === "api") return;
     const unsubscribe = services.queries.subscribe(workspaceId, queryId, (r) => {
       client.setQueryData(qk.query(workspaceId, queryId), r);
       client.invalidateQueries({ queryKey: qk.history(workspaceId) });

@@ -14,7 +14,7 @@ import type {
   Workspace,
 } from "../../types/domain";
 import { ServiceError } from "../contracts/errors";
-import type { Services, UserPreferences } from "../contracts/services";
+import { ALL_CAPABILITIES, type Services, type UserPreferences } from "../contracts/services";
 import { CONNECTION_ERROR_LABEL } from "../../utils/constants";
 import { createMockDb, PERSONA_USERS, type MockDb } from "./mockDb";
 import { exampleGroups, matchScenario, type ScenarioPlan } from "./scenarios";
@@ -259,6 +259,7 @@ export function createMockServices(opts: MockOptions): Services {
 
   return {
     mode: "mock",
+    capabilities: ALL_CAPABILITIES,
     session: { user: me, persona: opts.persona },
 
     workspaces: {

@@ -15,7 +15,7 @@ def isolate_application_environment(monkeypatch):
     )]
     previous = [(logger, logger.handlers[:], logger.level, logger.propagate) for logger in loggers]
     for key in list(os.environ):
-        if key.startswith(("AYDA_APP_DB_", "AYDA_TARGET_")):
+        if key.startswith("AYDA_"):
             monkeypatch.delenv(key)
     try:
         yield

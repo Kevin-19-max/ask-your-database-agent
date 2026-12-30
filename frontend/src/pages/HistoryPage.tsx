@@ -1,3 +1,4 @@
+import { useServices } from "../services/context";
 import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { HistoryFilter, QueryStatus, SqlOperation } from "../types/domain";
@@ -24,6 +25,9 @@ const asDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "
 
 export function HistoryPage() {
   const id = useId();
+  const { writes } = useServices().capabilities;
+  const statuses: QueryStatus[] = writes ? STATUSES : ["in_progress", "succeeded", "not_generated", "blocked", "failed", "timed_out"];
+  const operations: SqlOperation[] = writes ? OPERATIONS : ["SELECT"];
   const ws = useCurrentWorkspace();
   const line = useConnectionLine();
   const isOwner = ws.data?.myRole === "owner";
@@ -70,14 +74,14 @@ export function HistoryPage() {
           <label htmlFor={`${id}-s`} className="micro text-ink-3">Status</label>
           <select id={`${id}-s`} value={filter.status} onChange={(e) => setParam("status", e.target.value)} className={selectCls}>
             <option value="">All statuses</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{QUERY_STATUS_LABEL[s]}</option>)}
+            {statuses.map((s) => <option key={s} value={s}>{QUERY_STATUS_LABEL[s]}</option>)}
           </select>
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-o`} className="micro text-ink-3">Operation</label>
           <select id={`${id}-o`} value={filter.operation} onChange={(e) => setParam("op", e.target.value)} className={selectCls}>
             <option value="">All operations</option>
-            {OPERATIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+            {operations.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
         <div className="flex flex-col gap-1">
@@ -113,13 +117,18 @@ export function HistoryPage() {
           </p>
           {history.data.items.length === 0 ? (
             <EmptyState
-              title={anyFilter ? "No records match these filters." : "No questions yet."}
+              title={anyFilter ? "No loaded records match these filters." : "No questions yet."}
               action={anyFilter ? undefined : <ButtonLink to="/query" variant="primary">Ask a question</ButtonLink>}
             >
               {anyFilter ? "Adjust or clear the filters to see more records." : "Each question you ask is recorded here with its status, SQL and stored result."}
             </EmptyState>
           ) : (
             <HistoryTable items={history.data.items} showRequester={isOwner} databaseLabel={line.data?.databaseLabel} />
+          )}
+          {history.hasNextPage && (
+            <Button variant="secondary" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
+              {history.isFetchingNextPage ? "Loading..." : "Load older records"}
+            </Button>
           )}
         </>
       )}

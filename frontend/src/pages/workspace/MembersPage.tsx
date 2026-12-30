@@ -14,6 +14,7 @@ const th = "border-b border-ink px-3 py-2 text-left font-mono text-micro font-no
 
 export function MembersPage() {
   const { services } = useApp();
+  const { memberRemoval } = services.capabilities;
   const prefs = usePreferences();
   const members = useMembers();
   const remove = useRemoveMember();
@@ -28,7 +29,7 @@ export function MembersPage() {
     <section aria-labelledby="members-h" className="flex flex-col gap-4">
       <SectionHeading id="members-h" title="Members" aside={`${list.length} active`} />
       {removed && <Notice tone="ok" role="status" title={`${removed} was removed.`}>They lose access on their next request.</Notice>}
-      {list.length <= 1 && <EmptyState title="Only you so far.">Generate an invitation and approve access requests to add members.</EmptyState>}
+      {list.length <= 1 && <EmptyState title="Only you so far.">Review and approve access requests to add members.</EmptyState>}
       {list.length > 0 && (
         <div className="relative overflow-x-auto border-y border-ink bg-sheet" role="region" aria-label="Members" tabIndex={0}>
           <table className="w-full min-w-[640px] border-collapse text-compact">
@@ -39,7 +40,7 @@ export function MembersPage() {
                 <th scope="col" className={th}>Role</th>
                 <th scope="col" className={th}>Joined</th>
                 <th scope="col" className={th}>Status</th>
-                <th scope="col" className={th}><span className="sr-only">Actions</span></th>
+                {memberRemoval && <th scope="col" className={th}><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -52,7 +53,7 @@ export function MembersPage() {
                     <td className="px-3 py-2.5 text-ink">{m.role === "owner" ? "Owner" : "Regular user"}</td>
                     <td className="px-3 py-2.5 font-mono text-micro text-ink-2">{formatShortTime(m.joinedAt, prefs.timeFormat === "12h")}</td>
                     <td className="px-3 py-2.5 font-mono text-micro text-ok uppercase">{m.status}</td>
-                    <td className="px-3 py-2.5 text-right">
+                    {memberRemoval && <td className="px-3 py-2.5 text-right">
                       {m.role === "owner" ? (
                         <span className="text-compact text-ink-3">Cannot be removed</span>
                       ) : (
@@ -60,7 +61,7 @@ export function MembersPage() {
                           Remove<span className="sr-only"> {m.user.name}</span>
                         </Button>
                       )}
-                    </td>
+                    </td>}
                   </tr>
                 );
               })}

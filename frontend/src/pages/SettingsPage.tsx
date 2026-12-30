@@ -62,7 +62,7 @@ export function SettingsPage() {
         </dl>
       </section>
 
-      {ws.data?.myRole === "owner" && (
+      {services.capabilities.workspaceRename && ws.data?.myRole === "owner" && (
         <section aria-labelledby="ws-h" className="flex flex-col gap-4">
           <SectionHeading id="ws-h" index="02" title="Workspace" />
           <RenameWorkspace key={ws.data.id} currentName={ws.data.name} />

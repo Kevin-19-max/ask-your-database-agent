@@ -1,8 +1,17 @@
 import { createContext, useContext } from "react";
-import type { Role } from "../types/domain";
+import type { AccessRequestStatus, Role } from "../types/domain";
 import type { Services } from "./contracts/services";
 
+export interface DemoIdentity {
+  readonly choices: ReadonlyArray<{ identifier: string; role: Role }>;
+  readonly status: AccessRequestStatus | "none";
+  readonly select: (identifier: string) => void;
+  readonly refresh: () => void;
+  readonly markApproved: (identifier: string) => void;
+}
+
 export interface AppContextValue {
+  readonly demo?: DemoIdentity;
   readonly services: Services;
   readonly persona: Role;
   readonly setPersona: (p: Role) => void;

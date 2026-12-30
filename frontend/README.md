@@ -3,15 +3,24 @@
 React 19 + TypeScript (strict) + Vite 8 + Tailwind CSS v4. Design concept: **the Proof Sheet** — every
 question is a numbered sheet showing how plain English becomes checked SQL and then a table.
 
-> **Simulated data.** The backend is not ready. Every screen runs on deterministic, typed mock services.
-> No database is contacted, no data is changed, and all mutations reset on page reload. The UI shows a
-> persistent `SIMULATED DATA` marker.
+## Local V1 demo
+
+Start the SQLite demo backend first (see the [root setup instructions](../README.md#local-development-with-sqlite-powershell)).
+`npm run dev` defaults to `api` and proxies `/api/v1` to `127.0.0.1:8000`. Keep both servers on loopback.
+The persona selector is **not authentication**. It uses the server's predefined users; switching remounts
+all workspace state and query caches. Only the selected demo identifier is kept in tab session storage.
+The production API build does not offer sign-in or persona selection. There is no fallback to mocks.
+
+Choose one of the four example questions to run a real SELECT. Other text is saved as Not Generated.
+History is **plaintext**; only use sample data. History filters apply to loaded pages (100 records each).
+Owner: Workspace > Access requests to approve/reject. Applicant: request access or refresh status.
+Regular users see only their own queries. The Connection screen is status-only for every role.
 
 ## Commands (run in `frontend/`; on Windows PowerShell use `npm.cmd` / `npx.cmd`)
 
 ```
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://127.0.0.1:5173
 npm run lint
 npm run build      # tsc -b && vite build
 npm test           # vitest run (jsdom + Testing Library)
@@ -23,7 +32,8 @@ npm test           # vitest run (jsdom + Testing Library)
 src/
   types/domain.ts          Domain model (SRS 9.1/9.2): query statuses, typed cell values, previews
   services/contracts/      Service interfaces + typed ServiceError — the only API the UI knows
-  services/index.ts        Single composition point (mock today; FastAPI adapter later)
+  App.tsx                  Selects API demo or explicit mock preview
+  services/api/            Development identity, HTTP client and FastAPI service adapter
   services/mock/           Fixtures, scenarios, in-memory state and latency — never imported by UI
   services/AppProvider.tsx Persona/workspace context + TanStack Query client
   hooks/                   Query/mutation hooks; every workspace key starts with ["ws", workspaceId]
@@ -33,11 +43,15 @@ src/
 
 - TanStack Query for service state; mutations never retry. Switching persona clears the whole cache;
   switching workspace removes every `["ws", …]` query.
-- Credential test/save calls go directly to the service (not through cached mutations); passwords are
+- In mock mode only, credential test/save calls go directly to the service (not through cached mutations); passwords are
   cleared from the form after saving and never written to storage, URLs or logs.
 - The UI never infers permissions, bulk status or safety from SQL text; it renders what the service reports.
 
-## Demo guide
+## Optional mock preview (not V1)
+
+For the previous offline design prototype, set `$env:VITE_AYDA_SERVICE_MODE = 'mock'` before
+`npm run dev`. Remove that variable and restart Vite to return to V1. Everything below is simulated;
+no API, credential storage or real writes are involved. Do not enter real passwords.
 
 Use the **Demo persona** switcher (side rail / navigation drawer). It is not authentication.
 
@@ -77,9 +91,3 @@ Connection test inputs (deterministic): host `*.invalid`/`unknown` → not resol
 → destination not allowed; user `postgres` → superuser refused; password `wrong` → authentication failed;
 database `missing` → not found; user `limited` (or containing `writer` for the read-only credential) →
 insufficient privileges. Anything else passes.
-
-## Pending backend integration
-
-The FastAPI OpenAPI contract has not been published. Before writing `services/api/`, verify real endpoints,
-auth/session handling, error shape (code, safe message, correlation ID, field errors), synchronous vs polled
-query processing (SRS OD-10) and the cancellation contract. Do not assume endpoint paths.

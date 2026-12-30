@@ -1,3 +1,4 @@
+import { useServices } from "../services/context";
 import { useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAsk } from "../hooks/useAsk";
@@ -8,16 +9,17 @@ import { ExampleList } from "../components/query/ExampleList";
 import { ErrorNotice, Loading, Notice } from "../components/ui/Feedback";
 import { PageHeader, SectionHeading } from "../components/ui/misc";
 
-function draftFromState(state: unknown): string {
-  if (state && typeof state === "object" && "draft" in state && typeof state.draft === "string") return state.draft;
+function draftFromState(state: unknown, userId: string): string {
+  if (state && typeof state === "object" && "userId" in state && state.userId === userId && "draft" in state && typeof state.draft === "string") return state.draft;
   return "";
 }
 
 export function AskPage() {
+  const userId = useServices().session.user.id;
   const location = useLocation();
   const { ws, line, role, unavailableReason, submit, busy, error } = useAsk();
-  const [draft, setDraft] = useState(() => draftFromState(location.state));
-  const fromHistory = draftFromState(location.state) !== "";
+  const [draft, setDraft] = useState(() => draftFromState(location.state, userId));
+  const fromHistory = draftFromState(location.state, userId) !== "";
   const composer = useRef<QueryComposerHandle>(null);
   const examples = useExamples();
 
@@ -47,7 +49,7 @@ export function AskPage() {
       {error && <Notice tone="write" role="alert" title="The question was not submitted.">{errorMessage(error)}</Notice>}
       {examples.data && line.data?.status === "connected" && (
         <section aria-labelledby="ask-examples" className="flex flex-col gap-4">
-          <SectionHeading id="ask-examples" title="Supported example questions" aside="This simulated build answers only these" />
+          <SectionHeading id="ask-examples" title="Supported example questions" aside="Select one to fill the box" />
           <ExampleList groups={examples.data} onPick={(q) => { setDraft(q); composer.current?.focus(); }} />
         </section>
       )}

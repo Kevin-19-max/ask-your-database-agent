@@ -1,3 +1,4 @@
+import { useServices } from "../../services/context";
 import type { ReactNode } from "react";
 import type { QueryRecord } from "../../types/domain";
 import { cn } from "../../utils/cn";
@@ -49,6 +50,7 @@ const COPY: Partial<Record<QueryRecord["status"], Copy>> = {
 
 /** Terminal outcome explanation (fixed copy plus the service's safe message). */
 export function OutcomeNotice({ record, actions }: { readonly record: QueryRecord; readonly actions?: ReactNode }) {
+  const { writes } = useServices().capabilities;
   if (record.status === "outcome_unknown") {
     return (
       <section role="alert" aria-labelledby="ou-title" className="flex">
@@ -89,7 +91,7 @@ export function OutcomeNotice({ record, actions }: { readonly record: QueryRecor
       {record.errorMessage && <p className="mt-1 max-w-2xl text-body text-ink">{record.errorMessage}</p>}
       <p className="mt-2 max-w-2xl text-compact text-ink-2">
         <span className="micro mr-2 text-ink-3">Next</span>
-        {copy.next}
+        {!writes && (record.status === "not_generated" || record.status === "blocked") ? "Choose a supported question on the Ask page." : copy.next}
       </p>
       {record.correlationId && <p className="micro mt-2 text-ink-3">Correlation ID {record.correlationId}</p>}
       {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
