@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   THE PROOF SHEET — design tokens (Tailwind v4 CSS-first config)
+   ------------------------------------------------------------------ */
+@theme {
+  --color-*: initial;
+  --color-paper: #f3f0e7;
+  --color-sheet: #fcfaf4;
+  --color-well: #e9e5d8;
+  --color-ink: #171a16;
+  --color-ink-2: #474d43;
+  --color-ink-3: #5c6256;
+  --color-rule: #d6d1c0;
+  --color-rule-strong: #7f8072;
+  --color-signal: #c9ee3f;
+  --color-signal-deep: #4d6300;
+  --color-write: #a8321a;
+  --color-write-tint: #f6e6df;
+  --color-warn: #7a5000;
+  --color-warn-tint: #f4ead2;
+  --color-ok: #28613d;
+  --color-info: #24566e;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  /* SQL instrument surface */
+  --color-code: #1d201b;
+  --color-code-2: #262a23;
+  --color-code-text: #e6e3d6;
+  --color-code-muted: #8f9484;
+  --color-code-kw: #c9ee3f;
+  --color-code-str: #e7c07b;
+  --color-code-num: #9fd3c7;
+  --color-code-id: #e6e3d6;
+
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+  --text-micro--letter-spacing: 0.06em;
+  --text-compact: 13px;
+  --text-compact--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-section: 18px;
+  --text-section--line-height: 26px;
+  --text-panel: 24px;
+  --text-panel--line-height: 30px;
+  --text-headline: 34px;
+  --text-headline--line-height: 40px;
+  --text-display: 48px;
+  --text-display--line-height: 54px;
+
+  --radius-ctl: 2px;
+  --radius-dlg: 4px;
+
+  --shadow-float: 0 1px 0 rgb(23 26 22 / 0.04), 0 12px 32px -8px rgb(23 26 22 / 0.28);
+
+  --animate-pulse-signal: pulse-signal 1.4s ease-in-out infinite;
+  --animate-indeterminate: indeterminate 1.6s linear infinite;
+
+  @keyframes pulse-signal {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  @keyframes indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(300%); }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+  ::selection {
+    background: var(--color-signal);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  button, [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--font-mono);
+  }
+}
+
+@layer components {
+  /* Mono micro-label used for metadata and section indices. */
+  .micro {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: var(--text-micro--line-height);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Subtle hatched margin for data-changing sheets. */
+  .hatch-write {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-write) 0 1px,
+      transparent 1px 6px
+    );
+  }
+  .hatch-rule {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-rule) 0 1px,
+      transparent 1px 6px
+    );
+  }
+  /* Ruled textarea lines for the question composer. */
+  .ruled {
+    background-image: linear-gradient(
+      to bottom,
+      transparent calc(100% - 1px),
+      var(--color-rule) calc(100% - 1px)
+    );
+    background-size: 100% 36px;
+    background-attachment: local;
+  }
+}
+
+/* Reduced motion: system preference or in-app preference. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

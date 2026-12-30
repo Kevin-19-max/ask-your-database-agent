@@ -1,0 +1,12 @@
+import { useEffect, useState } from "react";
+
+/** Current time, refreshed on an interval while `active`. */
+export function useNow(active: boolean, intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(t);
+  }, [active, intervalMs]);
+  return now;
+}
