@@ -6,6 +6,7 @@ from typing import Literal, get_args
 from uuid import UUID
 
 from app.database.errors import (
+    ApplicationDatabaseBusy,
     ApplicationDatabaseConfigurationError,
     ApplicationDatabaseConflict,
     ApplicationDatabaseError,
@@ -19,6 +20,7 @@ EVENT_NAMES = frozenset(get_args(DatabaseEvent))
 ERROR_CODES = frozenset({
     ApplicationDatabaseError.code,
     ApplicationDatabaseUnavailable.code,
+    ApplicationDatabaseBusy.code,
     ApplicationDatabaseConflict.code,
     ApplicationDatabaseConfigurationError.code,
     "invalid_configuration",

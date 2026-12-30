@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from app.database.errors import (
+    ApplicationDatabaseBusy,
     ApplicationDatabaseConfigurationError,
     ApplicationDatabaseConflict,
     ApplicationDatabaseError,
@@ -80,6 +81,7 @@ def create_app(settings: ApplicationDatabaseSettings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=503 if request.url.path == "/health/ready" else {
                 ApplicationDatabaseUnavailable: 503,
+                ApplicationDatabaseBusy: 503,
                 ApplicationDatabaseConfigurationError: 503,
                 ApplicationDatabaseConflict: 409,
             }.get(type(error), 500),

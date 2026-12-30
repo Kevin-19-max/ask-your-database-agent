@@ -12,12 +12,12 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     UniqueConstraint,
+    Uuid,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, BigInt, CreatedAt, IdentityKey, Timestamp
+from app.models.base import SQLITE_IDENTITY, Base, BigInt, CreatedAt, IdentityKey, Timestamp
 from app.models.identity import Membership, Workspace
 
 
@@ -44,10 +44,11 @@ class QueryRecord(Base):
             "AND execution_finished_at >= execution_started_at)"
         ),
         Index("history_user", "user_id"),
+        SQLITE_IDENTITY,
     )
 
     query_record_id: Mapped[IdentityKey]
-    request_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), unique=True)
+    request_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), unique=True)
     workspace_id: Mapped[BigInt]
     user_id: Mapped[BigInt]
     question_encrypted: Mapped[bytes] = mapped_column(
@@ -139,11 +140,12 @@ class WriteConfirmation(Base):
         CheckConstraint("decision = 'pending' OR sample_encrypted IS NULL"),
         Index("confirmations_workspace", "workspace_id", "owner_id"),
         Index(
-            "confirmations_expiry", "expires_at", postgresql_where=text("decision = 'pending'")
+            "confirmations_expiry", "expires_at", postgresql_where=text("decision = 'pending'"),
+            sqlite_where=text("decision = 'pending'"),
         ),
     )
 
-    confirmation_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    confirmation_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     query_record_id: Mapped[BigInt] = mapped_column(unique=True)
     workspace_id: Mapped[BigInt]
     owner_id: Mapped[BigInt]

@@ -11,3 +11,6 @@ __pycache__/
 htmlcov/
 build/
 dist/
+
+# Local SQLite databases (application and target files)
+data/

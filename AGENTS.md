@@ -5,6 +5,15 @@
   `ask_your_database.app` (01–07) is an optional target fixture, never application persistence.
 - Backend: Python 3.11+, SQLAlchemy 2.0 synchronous Psycopg 3, Pydantic Settings.
   Configure only via `AYDA_APP_DB_*`; dotenv is not automatically loaded. See root README.
+- `AYDA_APP_DB_PROVIDER=sqlite` is for local development/tests only (default stays `postgresql`).
+  SQLite schema = numbered SQL files in `backend/app/database/sqlite_migrations/` applied with
+  `python -m app.database.sqlite_migrations upgrade`; never on startup, never via create_all.
+  Every SQLite schema change needs the matching change in PostgreSQL scripts 08/09 and vice versa.
+  SQLite cannot modify NEW in triggers: the backend must set `fallback_opt_in=false` when adding
+  read-only credentials and `sample_encrypted=NULL` when deciding a confirmation.
+- Target databases live behind `backend/app/targets/` (`AYDA_TARGET_*`); never mix them with the
+  application database. SELECT-only MVP: lexical policy + database-enforced read-only layers.
+  The PostgreSQL target adapter is planned; do not stub it with fake behaviour.
 - Install from root: `python -m pip install -e "./backend[dev]"` in a virtual environment.
 - Unit tests: `python -m pytest backend/tests -v`.
   Lint: `python -m ruff check backend`; format check: `python -m ruff format --check backend`.
@@ -19,10 +28,19 @@
   implemented. Future business repositories must enforce trusted workspace/requester scope.
 - Database SQL verification is Windows-only via `tests/verify_database.ps1`, using its own disposable
   cluster. Do not run SQL assertion files against an existing service. Never bypass execution policy.
-- On the implementation host Python and PostgreSQL tools were unavailable and the static PowerShell
-  runner was policy-blocked. Unit/lint/live integration results remain unverified; consult the root
-  README and report actual execution results rather than assuming tests passed.
+- Python 3.13 is available in `.venv`; unit/SQLite tests and ruff check run and pass. PostgreSQL is
+  not installed and the static PowerShell runner was policy-blocked, so live PostgreSQL results
+  remain unverified. Report actual execution results rather than assuming tests passed.
+- `ruff format --check` fails on pre-existing files that were never formatted; format only files
+  you create or substantially rewrite rather than mass-reformatting.
+- Shell heredocs in this environment can truncate long inputs and collapse backslashes; verify
+  written files (e.g. `wc -l`, `tail`) and use the file editor for content with backslashes.
 - Composite ORM relationships referencing annotation-only class attributes must resolve them lazily
   with callables. Bare class-body references can raise NameError before SQLAlchemy builds the mapper.
+- Frontend (`frontend/`): React 19 + TS strict + Vite 8 + Tailwind v4 (`@theme` in `src/index.css`).
+  Commands inside `frontend/`: `npm run lint`, `npm run build`, `npm test` (Vitest + jsdom). Node was not
+  installed system-wide on the implementation host; a portable Node 26 LTS was used from `~/.local/node`.
+  Mock services only (`SIMULATED DATA`); UI must not import `services/mock/*` — use hooks and the contracts
+  in `services/contracts`, composed in `services/index.ts`. See `frontend/README.md` for the demo guide.
 - Disposal assumes graceful request draining; engine.dispose does not close checked-out sessions.
   No-connection SQLAlchemy transaction-event tests remain unit tests, not PostgreSQL integration.

@@ -15,7 +15,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, BigInt, CreatedAt, IdentityKey, Timestamp
+from app.models.base import SQLITE_IDENTITY, Base, BigInt, CreatedAt, IdentityKey, Timestamp
 from app.models.identity import User, Workspace
 
 
@@ -66,8 +66,12 @@ class Invitation(Base):
     __tablename__ = "invitations"
     __table_args__ = (
         CheckConstraint("octet_length(key_hash) = 32"),
-        Index("invitations_one_active", "workspace_id", unique=True, postgresql_where=text("active")),
+        Index(
+            "invitations_one_active", "workspace_id", unique=True,
+            postgresql_where=text("active"), sqlite_where=text("active"),
+        ),
         Index("invitations_workspace", "workspace_id"),
+        SQLITE_IDENTITY,
     )
 
     invitation_id: Mapped[IdentityKey]
@@ -98,8 +102,9 @@ class AccessRequest(Base):
         ),
         Index(
             "requests_one_pending", "workspace_id", "user_id", unique=True,
-            postgresql_where=text("status = 'pending'"),
+            postgresql_where=text("status = 'pending'"), sqlite_where=text("status = 'pending'"),
         ),
+        SQLITE_IDENTITY,
     )
 
     access_request_id: Mapped[IdentityKey]

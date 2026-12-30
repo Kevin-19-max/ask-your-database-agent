@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, BigInt, CreatedAt, IdentityKey, Timestamp
+from app.models.base import SQLITE_IDENTITY, Base, BigInt, CreatedAt, IdentityKey, Timestamp
 
 
 class User(Base):
@@ -11,6 +11,7 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("btrim(sign_in_identifier) <> ''"),
         CheckConstraint("password_hash LIKE '$argon2id$%' OR password_hash LIKE '$2b$%'"),
+        SQLITE_IDENTITY,
     )
 
     user_id: Mapped[IdentityKey]
@@ -29,6 +30,7 @@ class Workspace(Base):
         CheckConstraint("state IN ('pending_connection', 'active')"),
         UniqueConstraint("workspace_id", "owner_id"),
         Index("workspaces_owner", "owner_id"),
+        SQLITE_IDENTITY,
     )
 
     workspace_id: Mapped[IdentityKey]
@@ -55,7 +57,7 @@ class Membership(Base):
         Index("memberships_user", "user_id", "state"),
         Index(
             "memberships_one_owner", "workspace_id", unique=True,
-            postgresql_where=text("role = 'owner'"),
+            postgresql_where=text("role = 'owner'"), sqlite_where=text("role = 'owner'"),
         ),
     )
 

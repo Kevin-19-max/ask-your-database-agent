@@ -71,7 +71,7 @@ def test_columns_types_nullability_primary_keys_defaults_and_identity_match_scri
             assert column.default is None
             assert column.onupdate is None
             assert column.nullable == ("NOT NULL" not in ddl and column_name not in primary_keys)
-            expected_type = ddl.split()[0].upper().replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")
+            expected_type = ddl.split()[0].rstrip(",").upper().replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")
             assert str(column.type.compile(dialect=postgresql.dialect())) == expected_type
             if isinstance(column.type, DateTime):
                 assert column.type.timezone

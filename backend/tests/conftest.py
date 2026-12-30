@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from app.database.session import ApplicationDatabase
+from app.database.sqlite_migrations import upgrade
 from app.settings import ApplicationDatabaseSettings
 
 
@@ -13,7 +15,7 @@ def isolate_application_environment(monkeypatch):
     )]
     previous = [(logger, logger.handlers[:], logger.level, logger.propagate) for logger in loggers]
     for key in list(os.environ):
-        if key.startswith("AYDA_APP_DB_"):
+        if key.startswith(("AYDA_APP_DB_", "AYDA_TARGET_")):
             monkeypatch.delenv(key)
     try:
         yield
@@ -34,3 +36,22 @@ def settings():
     return ApplicationDatabaseSettings(
         host="db.example.invalid", user="test_service", password="unit-test-only", sslmode="disable"
     )
+
+
+@pytest.fixture
+def sqlite_settings(tmp_path):
+    """Settings for a fresh, migrated SQLite database in pytest's temporary directory."""
+    path = tmp_path / "data" / "application.db"
+    upgrade(path)
+    return ApplicationDatabaseSettings(
+        provider="sqlite", sqlite_path=path, sqlite_busy_timeout_ms=200
+    )
+
+
+@pytest.fixture
+def sqlite_database(sqlite_settings):
+    database = ApplicationDatabase(sqlite_settings)
+    try:
+        yield database
+    finally:
+        database.dispose()
