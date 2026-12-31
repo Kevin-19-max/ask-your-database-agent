@@ -15,6 +15,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 from app.targets.base import (
@@ -26,88 +27,12 @@ from app.targets.base import (
     TargetUnavailable,
     TruncationReason,
 )
-from app.targets.sql_policy import MAX_SQL_LENGTH, validate_read_only_sql
+from app.targets.schema import Schema, permitted_table
+from app.targets.sql_policy import ALLOWED_FUNCTIONS, MAX_SQL_LENGTH, validate_read_only_sql
+from app.targets.sqlite_schema import discover
 
 DATABASE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.(?:db|sqlite|sqlite3)")
 PROGRESS_STEPS = 1000
-ALLOWED_FUNCTIONS = frozenset(
-    {
-        # aggregates and window functions
-        "avg",
-        "count",
-        "group_concat",
-        "max",
-        "min",
-        "string_agg",
-        "sum",
-        "total",
-        "row_number",
-        "rank",
-        "dense_rank",
-        "percent_rank",
-        "cume_dist",
-        "ntile",
-        "lag",
-        "lead",
-        "first_value",
-        "last_value",
-        "nth_value",
-        # scalar
-        "abs",
-        "coalesce",
-        "ifnull",
-        "iif",
-        "nullif",
-        "length",
-        "lower",
-        "upper",
-        "trim",
-        "ltrim",
-        "rtrim",
-        "substr",
-        "substring",
-        "replace",
-        "instr",
-        "round",
-        "sign",
-        "char",
-        "unicode",
-        "printf",
-        "format",
-        "quote",
-        "typeof",
-        "like",
-        "glob",
-        "likely",
-        "unlikely",
-        "concat",
-        "concat_ws",
-        "octet_length",
-        # date and time
-        "date",
-        "time",
-        "datetime",
-        "julianday",
-        "strftime",
-        "unixepoch",
-        "timediff",
-        # math (when compiled in)
-        "ceil",
-        "ceiling",
-        "floor",
-        "trunc",
-        "mod",
-        "pow",
-        "power",
-        "sqrt",
-        "exp",
-        "ln",
-        "log",
-        "log10",
-        "log2",
-        "pi",
-    }
-)
 _ALLOWED_ACTIONS = frozenset(
     {
         sqlite3.SQLITE_SELECT,
@@ -125,7 +50,7 @@ def _authorizer(
         return sqlite3.SQLITE_DENY
     if action == sqlite3.SQLITE_READ:
         table = (arg1 or "").lower()
-        if database not in (None, "main") or table.startswith(("sqlite_", "pragma_")):
+        if database not in (None, "main") or not permitted_table(table):
             return sqlite3.SQLITE_DENY
     if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() not in ALLOWED_FUNCTIONS:
         return sqlite3.SQLITE_DENY
@@ -145,9 +70,17 @@ def _value_size(value: object) -> int:
 class SQLiteTargetAdapter:
     dialect = "sqlite"
 
-    def __init__(self, *, root: Path, database_name: str, busy_timeout_ms: int = 5000) -> None:
+    def __init__(
+        self,
+        *,
+        root: Path,
+        database_name: str,
+        busy_timeout_ms: int = 5000,
+        application_file: Path | None = None,
+    ) -> None:
         self._path = self._resolve(root, database_name)
         self._busy_timeout_ms = busy_timeout_ms
+        self._application_file = application_file
 
     @staticmethod
     def _resolve(root: Path, database_name: str) -> Path:
@@ -160,18 +93,22 @@ class SQLiteTargetAdapter:
             raise TargetUnavailable("outside_target_root")
         return path
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, timeout_ms: int | None = None) -> sqlite3.Connection:
         if not self._path.is_file():
             raise TargetUnavailable("missing")
         try:
+            if self._path.resolve() != self._path or (
+                self._application_file is not None and self._path.samefile(self._application_file)
+            ):
+                raise TargetUnavailable("invalid_target")
             connection = sqlite3.connect(
                 f"{self._path.as_uri()}?mode=ro",
                 uri=True,
                 isolation_level=None,
-                timeout=self._busy_timeout_ms / 1000,
+                timeout=min(self._busy_timeout_ms, timeout_ms or self._busy_timeout_ms) / 1000,
                 check_same_thread=False,
             )
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             raise TargetUnavailable("open_failed") from None
         try:
             connection.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
@@ -189,12 +126,19 @@ class SQLiteTargetAdapter:
             raise
         return connection
 
+    def read_schema(self) -> Schema:
+        try:
+            with closing(self._connect()) as connection:
+                return discover(connection)
+        except (sqlite3.Error, UnicodeError):
+            raise TargetUnavailable("schema_unavailable") from None
+
     def check_connection(self) -> None:
         self.execute_read_only("SELECT 1", QueryLimits(max_rows=1, timeout_ms=5000))
 
     def execute_read_only(self, sql: str, limits: QueryLimits) -> ReadOnlyResult:
         statement = validate_read_only_sql(sql)
-        connection = self._connect()
+        connection = self._connect(limits.timeout_ms)
         started = time.monotonic()
         deadline = started + limits.timeout_ms / 1000
         timed_out = False
@@ -206,6 +150,7 @@ class SQLiteTargetAdapter:
 
         connection.set_progress_handler(progress, PROGRESS_STEPS)
         try:
+            connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, max(1_048_576, limits.max_bytes))
             cursor = connection.execute(statement)
             columns = tuple(column[0] for column in cursor.description or ())
             rows, reason = self._collect(cursor.fetchmany, limits)
@@ -235,7 +180,7 @@ class SQLiteTargetAdapter:
     ) -> tuple[tuple[tuple[object, ...], ...], TruncationReason | None]:
         rows: list[tuple[object, ...]] = []
         size = 0
-        while batch := fetch(min(500, limits.max_rows + 1)):
+        while batch := fetch(1):
             for row in batch:
                 row_size = sum(_value_size(value) for value in row)
                 over_rows = len(rows) >= limits.max_rows

@@ -69,7 +69,7 @@ export const QueryComposer = forwardRef<QueryComposerHandle, Props>(function Que
             }
           }}
           rows={size === "display" ? 3 : 2}
-          placeholder={writes ? "e.g. Show me the top 10 customers by revenue." : "Choose a question below to try the demo."}
+          placeholder={writes ? "e.g. Show me the top 10 customers by revenue." : "Which five products have the highest sales revenue?"}
           aria-invalid={over || undefined}
           aria-describedby={`${id}-count ${id}-hint${unavailableReason ? ` ${id}-why` : ""}`}
           disabled={Boolean(unavailableReason)}
@@ -81,9 +81,10 @@ export const QueryComposer = forwardRef<QueryComposerHandle, Props>(function Que
       </div>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
+          {busy && !writes && <p role="status" className="text-compact font-medium text-ink">Processing your question...</p>}
           <p id={`${id}-note`} className="text-compact text-ink-2">
             {writes ? "Each question stands alone. Include names, dates and filters."
-              : "Only the examples below run. History is stored in plain text. Do not enter sensitive data."}
+              : "Azure OpenAI receives your question and table details. History is stored in plain text. Do not enter sensitive data."}
           </p>
           <p id={`${id}-hint`} className="font-mono text-micro tracking-[0.04em] text-ink-3 uppercase">
             {databaseLabel ? <>Asks <span className="text-ink">{databaseLabel}</span> · </> : null}

@@ -45,9 +45,12 @@ function StageMark({ state }: { readonly state: StageState }) {
  * Query Trace Rail: vertical beside the sheet on wide screens, horizontal
  * strip on narrow screens. Reflects only service-reported progress.
  */
-export function QueryTraceRail({ record, className, demo }: { readonly demo?: boolean; readonly record: QueryRecord; readonly className?: string }) {
+export function QueryTraceRail({ record, className, readOnly }: { readonly readOnly?: boolean; readonly record: QueryRecord; readonly className?: string }) {
   const { stages: allStages, indeterminate } = deriveTrace(record);
-  const stages = demo ? allStages.filter((stage) => stage.id !== "schema" && stage.id !== "confirm") : allStages;
+  // Older records do not say whether schema retrieval ran. Do not invent that milestone.
+  const stages = readOnly ? allStages.filter((stage) =>
+    stage.id !== "confirm" && (stage.id !== "schema" || record.currentStage === "schema"),
+  ) : allStages;
   return (
     <div className={cn("relative", className)}>
       <div className="micro mb-3 hidden text-ink-3 lg:block">Trace</div>

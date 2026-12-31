@@ -60,3 +60,29 @@ def test_oversized_sql_is_rejected():
     with pytest.raises(TargetQueryRejected) as caught:
         validate_read_only_sql("SELECT " + "1," * MAX_SQL_LENGTH + "1")
     assert caught.value.reason == "too_long_or_invalid"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM products FOR SHARE",
+        "SELECT * FROM main.products",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM pg_catalog.pg_class",
+        "SELECT * FROM users",
+        "SELECT * FROM query_records",
+        "SELECT * FROM pragma_table_info('products')",
+        "SELECT readfile('other.db') FROM products",
+        "SELECT load_extension('test') FROM products",
+        "SELECT * FROM products WHERE id IN (SELECT id FROM memberships)",
+        "SELECT name FROM products; /* end */ SELECT name FROM products",
+        "WITH t AS (UPDATE products SET name = NULL RETURNING name) SELECT name FROM t",
+        "SELECT FROM products",
+        "SELECT name FROM products WHERE name = ?",
+        "SELECT name FROM products UNION SELECT name FROM users",
+        "SELECT randomblob(100) FROM products",
+    ],
+)
+def test_ast_denies_unsupported_shapes(sql):
+    with pytest.raises(TargetQueryRejected):
+        validate_read_only_sql(sql)

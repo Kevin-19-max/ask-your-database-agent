@@ -32,7 +32,7 @@ from app.identity import Principal
 from app.models import AccessRequest
 from app.repositories.workspaces import list_members, list_users, single_workspace
 from app.services.history import HistoryDetail, HistoryEntry, QueryHistoryService
-from app.services.read_only_query import DemoSqlGenerator, ReadOnlyQueryService
+from app.services.read_only_query import ReadOnlyQueryService
 from app.services.workspace_v1 import ResourceNotFound, WorkspaceV1Service
 
 router = APIRouter(prefix="/api/v1")
@@ -93,7 +93,28 @@ def detail_out(detail: HistoryDetail) -> QueryDetailOut:
             truncated=detail.stored.truncated,
             truncation_reason=detail.stored.truncation_reason,
         )
+    # The submission endpoint and history both report only milestones backed by stored data.
+    validation = "not_run"
+    stopped_at = None
+    if row.execution_started_at is not None:
+        validation = "passed"
+        if row.status != "succeeded":
+            stopped_at = "ran"
+    elif row.status == "denied":
+        validation = "passed"
+        stopped_at = "checked"
+    elif row.status == "blocked" and detail.entry.sql is not None:
+        validation = "rejected"
+        stopped_at = "checked"
+    elif row.error_code in ("invalid_question", "question_requires_text"):
+        stopped_at = "asked"
+    elif row.error_code == "target_unavailable":
+        stopped_at = "schema"
+    elif row.status in ("not_generated", "failed"):
+        stopped_at = "sql"
     return QueryDetailOut(
+        validation_status=validation,
+        stopped_at=stopped_at,
         **summary_out(detail.entry).model_dump(),
         sql=detail.entry.sql,
         execution_started_at=row.execution_started_at,
@@ -151,9 +172,12 @@ def workspace(principal: PrincipalDep, session: SessionDep, v1: RuntimeDep) -> W
         name=context.name,
         my_role=access.role,
         connection=connection,
-        examples=list(v1.generator.statements)
-        if isinstance(v1.generator, DemoSqlGenerator)
-        else [],
+        examples=[
+            "Which products are in stock?",
+            "Which products are out of stock?",
+            "Where are our customers located?",
+            "How many orders are there by status?",
+        ],
     )
 
 
@@ -226,9 +250,10 @@ def submit_question(
     with database.session() as session:
         access = WorkspaceV1Service(session).require_member(principal)
     outcome = ReadOnlyQueryService(
-        database, v1.target, v1.targets.limits(), generator=v1.generator, codec=v1.codec
+        database, v1.target, v1.targets.limits(), provider=v1.provider, codec=v1.codec
     ).submit(user_id=principal.user_id, workspace_id=access.workspace_id, question=body.question)
     with database.session() as session:
+        access = WorkspaceV1Service(session).require_member(principal)
         return detail_out(history_service(session, v1).get(access, outcome.query_record_id))
 
 

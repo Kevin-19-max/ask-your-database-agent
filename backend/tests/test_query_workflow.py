@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,11 +14,10 @@ from app.services.authorization import WorkspaceAccess, WorkspaceAccessDenied
 from app.services.history import QueryHistoryService
 from app.services.read_only_query import (
     ReadOnlyQueryService,
-    UnavailableSqlGenerator,
     encode_cell,
 )
 from app.services.workspace_v1 import ResourceNotFound
-from app.targets.base import QueryLimits
+from app.targets.base import QueryLimits, TargetQueryTimeout
 from app.targets.sqlite import SQLiteTargetAdapter
 
 HASH = "$argon2id$v=19$m=65536,t=3,p=4$unit-test-only"
@@ -25,12 +25,12 @@ CODEC = PlaintextHistoryCodec()
 
 
 class FixedGenerator:
-    """Test double for the future server-side generator: question -> SQL lookup."""
+    """Test double for the server-side provider: question -> SQL lookup."""
 
     def __init__(self, mapping):
         self.mapping = mapping
 
-    def generate(self, question):
+    def generate(self, question, schema):
         return self.mapping.get(question)
 
 
@@ -64,12 +64,12 @@ def setup(sqlite_database, tmp_path):
 
 
 def service(setup, mapping=None, resolver=None):
-    generator = UnavailableSqlGenerator() if mapping is None else FixedGenerator(mapping)
+    generator = FixedGenerator(mapping or {})
     return ReadOnlyQueryService(
         setup["db"],
         resolver or (lambda workspace_id: setup["adapter"]),
         QueryLimits(timeout_ms=300),
-        generator=generator,
+        provider=generator,
         codec=CODEC,
     )
 
@@ -130,11 +130,11 @@ def test_generated_select_executes_and_stores_typed_result(setup):
         ("DELETE FROM products", "blocked", "target_query_rejected"),
         ("SELECT 1; SELECT 2", "blocked", "target_query_rejected"),
         ("SELECT * FROM sqlite_master", "blocked", "target_query_rejected"),
-        ("SELECT missing FROM products", "failed", "target_query_failed"),
+        ("SELECT missing FROM products", "blocked", "target_query_rejected"),
         (
             "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c",
-            "timed_out",
-            "target_query_timeout",
+            "blocked",
+            "target_query_rejected",
         ),
     ],
 )
@@ -159,7 +159,7 @@ def test_non_member_is_denied_before_anything_is_recorded_or_generated(setup):
     generator = MagicMock()
     resolver = MagicMock()
     workflow = ReadOnlyQueryService(
-        setup["db"], resolver, QueryLimits(), generator=generator, codec=CODEC
+        setup["db"], resolver, QueryLimits(), provider=generator, codec=CODEC
     )
     with pytest.raises(WorkspaceAccessDenied):
         workflow.submit(user_id=setup["outsider"], workspace_id=setup["ws"], question="q")
@@ -176,7 +176,7 @@ def test_history_failure_prevents_generation_and_execution(setup, monkeypatch):
         MagicMock(side_effect=ApplicationDatabaseUnavailable()),
     )
     workflow = ReadOnlyQueryService(
-        setup["db"], resolver, QueryLimits(), generator=generator, codec=CODEC
+        setup["db"], resolver, QueryLimits(), provider=generator, codec=CODEC
     )
     with pytest.raises(ApplicationDatabaseUnavailable):
         workflow.submit(user_id=setup["owner"], workspace_id=setup["ws"], question="q")
@@ -217,3 +217,37 @@ def test_history_scope_owner_sees_all_regular_sees_own(setup):
 def test_cells_preserve_null_empty_and_exact_numbers(value, cell):
     assert encode_cell(value) == cell
     json.dumps(cell)
+
+
+def test_membership_revocation_during_generation_stops_execution(setup, monkeypatch):
+    workflow = service(setup)
+    execute = MagicMock()
+    monkeypatch.setattr(setup["adapter"], "execute_read_only", execute)
+
+    def revoke(question, schema):
+        with setup["db"].session() as session:
+            assert WorkspaceRepository(session).remove_member(
+                workspace_id=setup["ws"],
+                user_id=setup["member"],
+                removed_at=datetime.now(timezone.utc) + timedelta(seconds=1),
+            )
+        return "SELECT name FROM products"
+
+    monkeypatch.setattr(workflow.provider, "generate", revoke)
+    outcome = workflow.submit(user_id=setup["member"], workspace_id=setup["ws"], question="Names?")
+    assert outcome.status == "denied"
+    execute.assert_not_called()
+
+
+def test_execution_timeout_is_persisted_and_never_retried(setup, monkeypatch):
+    execute = MagicMock(side_effect=TargetQueryTimeout())
+    monkeypatch.setattr(setup["adapter"], "execute_read_only", execute)
+    outcome = service(setup, {"names?": "SELECT name FROM products"}).submit(
+        user_id=setup["member"], workspace_id=setup["ws"], question="names?"
+    )
+    execute.assert_called_once()
+    assert outcome.status == "timed_out"
+    assert (
+        detail(setup, setup["owner"], outcome.query_record_id).entry.row.error_code
+        == "target_query_timeout"
+    )

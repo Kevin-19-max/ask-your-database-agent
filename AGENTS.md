@@ -12,7 +12,8 @@
   SQLite cannot modify NEW in triggers: the backend must set `fallback_opt_in=false` when adding
   read-only credentials and `sample_encrypted=NULL` when deciding a confirmation.
 - Target databases live behind `backend/app/targets/` (`AYDA_TARGET_*`); never mix them with the
-  application database. SELECT-only MVP: lexical policy + database-enforced read-only layers.
+  application database. SELECT-only: lexical prefilter, SQLGlot AST and schema checks, then
+  database-enforced read-only layers. `ReadOnlyQueryService` owns execution and history.
   The PostgreSQL target adapter is planned; do not stub it with fake behaviour.
 - Install from root: `python -m pip install -e "./backend[dev]"` in a virtual environment.
 - Unit tests: `python -m pytest backend/tests -v`.
@@ -28,7 +29,9 @@
   authorize per request. Development personas are not authentication. Never expose them remotely.
   `python -m app.seed` is explicit, development-only, for an empty database. Use sample data only:
   history is plaintext in development/test; production authentication and encryption are deferred.
-  Fixed demo questions run through the SELECT policy. Never accept SQL from clients.
+  Examples are suggestions only. LangGraph uses request-local MCP metadata tools and a backend
+  Azure OpenAI provider. Never give the model execution tools or accept SQL from clients.
+  Tests use offline HTTP responses unless explicitly run with `--live-azure` (billable).
 - Database SQL verification is Windows-only via `tests/verify_database.ps1`, using its own disposable
   cluster. Do not run SQL assertion files against an existing service. Never bypass execution policy.
 - Python 3.13 is available in `.venv`; unit/SQLite tests and ruff check run and pass. PostgreSQL is

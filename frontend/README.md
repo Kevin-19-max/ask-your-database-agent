@@ -11,7 +11,11 @@ The persona selector is **not authentication**. It uses the server's predefined 
 all workspace state and query caches. Only the selected demo identifier is kept in tab session storage.
 The production API build does not offer sign-in or persona selection. There is no fallback to mocks.
 
-Choose one of the four example questions to run a real SELECT. Other text is saved as Not Generated.
+Ask a standalone question or use one of the four suggestions. Configure Azure OpenAI **only in the
+backend shell**, never through `VITE_*`. The question and limited schema metadata go to Azure.
+The synchronous API reports the final outcome, not a stream of stages. The Proof Sheet shows
+validation separately from execution; failed generation does not imply a database query ran.
+Missing Azure settings produce an error, not a fallback to preset SQL.
 History is **plaintext**; only use sample data. History filters apply to loaded pages (100 records each).
 Owner: Workspace > Access requests to approve/reject. Applicant: request access or refresh status.
 Regular users see only their own queries. The Connection screen is status-only for every role.

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
+from app.agent.provider import ProviderSettings, SqlProvider, create_provider
 from app.api.errors import install_error_handlers
 from app.api.v1.routes import router as v1_router
 from app.api.v1.runtime import V1Runtime
@@ -31,7 +32,6 @@ from app.database.session import ApplicationDatabase
 from app.history.codec import PlaintextHistoryCodec
 from app.identity import DevelopmentPersonaProvider, NoIdentityProvider
 from app.services.application_database import ApplicationDatabaseService
-from app.services.read_only_query import DemoSqlGenerator, SqlGenerator, UnavailableSqlGenerator
 from app.settings import ApplicationDatabaseSettings
 from app.targets.factory import TargetDatabaseSettings
 
@@ -39,7 +39,7 @@ api_logger = logging.getLogger("ayda.api")
 
 
 def build_runtime(
-    api: ApiSettings, targets: TargetDatabaseSettings, generator: SqlGenerator | None
+    api: ApiSettings, targets: TargetDatabaseSettings, provider: SqlProvider | None, configuration: ApplicationDatabaseSettings
 ) -> V1Runtime:
     if api.dev_personas:
         api_logger.warning(
@@ -49,7 +49,8 @@ def build_runtime(
     return V1Runtime(
         identity=DevelopmentPersonaProvider() if api.dev_personas else NoIdentityProvider(),
         targets=targets,
-        generator=generator or (DemoSqlGenerator() if api.dev_personas else UnavailableSqlGenerator()),
+        provider=provider or create_provider(ProviderSettings()),
+        application_file=configuration.sqlite_file() if configuration.provider == "sqlite" else None,
         codec=PlaintextHistoryCodec() if api.plaintext_history_allowed else None,
     )
 
@@ -59,7 +60,7 @@ def create_app(
     *,
     api_settings: ApiSettings | None = None,
     target_settings: TargetDatabaseSettings | None = None,
-    generator: SqlGenerator | None = None,
+    provider: SqlProvider | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -72,7 +73,8 @@ def create_app(
                 v1_runtime = build_runtime(
                     api_settings if api_settings is not None else ApiSettings(),
                     target_settings if target_settings is not None else TargetDatabaseSettings(),
-                    generator,
+                    provider,
+                    configuration,
                 )
             except ValidationError:
                 log_database_event("configuration_invalid", error_code="invalid_configuration")

@@ -49,7 +49,7 @@ export function AskPage() {
       {error && <Notice tone="write" role="alert" title="The question was not submitted.">{errorMessage(error)}</Notice>}
       {examples.data && line.data?.status === "connected" && (
         <section aria-labelledby="ask-examples" className="flex flex-col gap-4">
-          <SectionHeading id="ask-examples" title="Supported example questions" aside="Select one to fill the box" />
+          <SectionHeading id="ask-examples" title="Example questions" aside="Select one to fill the box" />
           <ExampleList groups={examples.data} onPick={(q) => { setDraft(q); composer.current?.focus(); }} />
         </section>
       )}

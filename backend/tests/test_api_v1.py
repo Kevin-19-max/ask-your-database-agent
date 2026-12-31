@@ -20,9 +20,12 @@ DEV = ApiSettings(environment="development", dev_personas=True)
 
 
 class FixedGenerator:
-    def generate(self, question):
+    def generate(self, question, schema):
         return {
             "Which products are in stock?": "SELECT name, units_in_stock FROM products WHERE units_in_stock > 0 ORDER BY name",
+            "Which products are out of stock?": "SELECT name,category FROM products WHERE units_in_stock=0",
+            "Where are our customers located?": "SELECT name,country FROM customers ORDER BY country,name",
+            "How many orders are there by status?": "SELECT status, COUNT(*) AS orders FROM orders GROUP BY status ORDER BY status",
             "Remove all products": "DELETE FROM products",
         }.get(question)
 
@@ -38,7 +41,7 @@ def seeded(sqlite_database, tmp_path, monkeypatch):
 @pytest.fixture
 def client(sqlite_settings, seeded):
     application = create_app(
-        sqlite_settings, api_settings=DEV, target_settings=seeded, generator=FixedGenerator()
+        sqlite_settings, api_settings=DEV, target_settings=seeded, provider=FixedGenerator()
     )
     with TestClient(application) as test_client:
         yield test_client
@@ -228,6 +231,7 @@ def test_regular_user_runs_select_and_gets_typed_result(client):
     assert response.status_code == 201
     body = response.json()
     assert body["status"] == "succeeded" and body["requester"] == REGULAR
+    assert body["validation_status"] == "passed" and body["stopped_at"] is None
     assert body["sql"].startswith("SELECT name, units_in_stock")
     assert body["result"]["columns"] == ["name", "units_in_stock"]
     assert body["result"]["rows"][0] == [
@@ -245,6 +249,7 @@ def test_unrecognized_and_unsafe_questions_are_recorded_not_executed(client):
     unsafe = client.post(
         "/api/v1/queries", json={"question": "Remove all products"}, headers=as_(OWNER)
     ).json()
+    assert (unsafe["validation_status"], unsafe["stopped_at"]) == ("rejected", "checked")
     assert (unsafe["status"], unsafe["error_code"]) == ("blocked", "target_query_rejected")
     still = client.post(
         "/api/v1/queries", json={"question": "Which products are in stock?"}, headers=as_(OWNER)
@@ -302,7 +307,7 @@ def test_history_storage_is_refused_in_production(sqlite_settings, seeded):
 def test_unconfigured_target_reports_status_and_records_failure(sqlite_settings, seeded):
     unconfigured = TargetDatabaseSettings(sqlite_root=seeded.sqlite_root)
     application = create_app(
-        sqlite_settings, api_settings=DEV, target_settings=unconfigured, generator=FixedGenerator()
+        sqlite_settings, api_settings=DEV, target_settings=unconfigured, provider=FixedGenerator()
     )
     with TestClient(application) as test_client:
         workspace = test_client.get("/api/v1/workspace", headers=as_(OWNER)).json()
@@ -313,8 +318,28 @@ def test_unconfigured_target_reports_status_and_records_failure(sqlite_settings,
         assert (failed["status"], failed["error_code"]) == ("failed", "target_unavailable")
 
 
-def test_local_demo_questions_execute_without_a_test_generator(sqlite_settings, seeded):
-    application = create_app(sqlite_settings, api_settings=DEV, target_settings=seeded)
+def test_missing_azure_settings_are_not_a_demo_fallback(sqlite_settings, seeded):
+    with TestClient(create_app(sqlite_settings, api_settings=DEV, target_settings=seeded)) as api:
+        result = api.post(
+            "/api/v1/queries",
+            headers=as_(REGULAR),
+            json={"question": "Which products are in stock?"},
+        ).json()
+        assert result["status"] == "failed" and result["error_code"] == "llm_not_configured"
+        assert (result["validation_status"], result["stopped_at"]) == ("not_run", "sql")
+        assert result["execution_started_at"] is None and result["sql"] is None
+        assert (
+            api.post(
+                "/api/v1/queries", headers=as_(REGULAR), json={"question": "q", "sql": "SELECT 1"}
+            ).status_code
+            == 422
+        )
+
+
+def test_example_questions_through_graph(sqlite_settings, seeded):
+    application = create_app(
+        sqlite_settings, api_settings=DEV, target_settings=seeded, provider=FixedGenerator()
+    )
     with TestClient(application) as api:
         examples = api.get("/api/v1/workspace", headers=as_(REGULAR)).json()["examples"]
         assert "Which products are in stock?" in examples

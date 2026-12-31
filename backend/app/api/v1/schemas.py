@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Role = Literal["owner", "regular_user", "applicant"]
 
@@ -61,6 +61,7 @@ class MemberOut(BaseModel):
 
 
 class QuestionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=2000)
 
     @field_validator("question")
@@ -91,6 +92,8 @@ class QuerySummaryOut(BaseModel):
 
 
 class QueryDetailOut(QuerySummaryOut):
+    validation_status: Literal["passed", "rejected", "not_run"]
+    stopped_at: Literal["asked", "schema", "sql", "checked", "ran"] | None
     sql: str | None
     execution_started_at: datetime | None
     execution_finished_at: datetime | None

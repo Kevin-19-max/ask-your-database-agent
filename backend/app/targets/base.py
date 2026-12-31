@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from app.targets.schema import SchemaReader
+
 TruncationReason = Literal["row_limit", "byte_limit", "both"]
 
 
@@ -66,7 +68,7 @@ class TargetProviderNotImplemented(TargetDatabaseError):
     message = "This target database provider is not implemented yet."
 
 
-class TargetDatabaseAdapter(Protocol):
+class TargetDatabaseAdapter(SchemaReader, Protocol):
     """Read-only target access. Implementations must enforce read-only at the database level."""
 
     dialect: str

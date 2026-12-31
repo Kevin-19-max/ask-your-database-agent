@@ -38,11 +38,12 @@ class TargetDatabaseSettings(BaseSettings):
 
 
 def create_target_adapter(
-    settings: TargetDatabaseSettings, *, database_name: str
+    settings: TargetDatabaseSettings, *, database_name: str, application_file: Path | None = None
 ) -> TargetDatabaseAdapter:
     if settings.provider == "sqlite":
         return SQLiteTargetAdapter(
             root=settings.sqlite_root,
+            application_file=application_file,
             database_name=database_name,
             busy_timeout_ms=settings.busy_timeout_ms,
         )

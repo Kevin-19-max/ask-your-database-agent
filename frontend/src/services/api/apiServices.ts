@@ -66,6 +66,8 @@ interface ApiQuerySummary {
 }
 
 interface ApiQueryDetail extends ApiQuerySummary {
+  validation_status: QueryRecord["validationStatus"];
+  stopped_at: TraceStage | null;
   sql: string | null;
   execution_started_at: string | null;
   execution_finished_at: string | null;
@@ -95,20 +97,21 @@ function user(identifier: string): UserRef {
 }
 
 const ERROR_TEXT: Record<string, string> = {
-  sql_not_generated:
-    "This question did not match a demo example. Nothing ran against the database.",
+  invalid_question: "The question contains unsupported characters.",
+  question_requires_text: "Ask a question in plain language instead of entering SQL.",
+  sql_not_generated: "The question is ambiguous or cannot be answered from the available schema.",
+  llm_not_configured: "Azure OpenAI is not configured. Check the endpoint, deployment and API key on the backend.",
+  llm_configuration_error: "Azure OpenAI refused the request. Check the backend deployment and credentials.",
+  llm_rate_limited: "Azure OpenAI is at its request limit. Try again later.",
+  llm_timeout: "SQL generation timed out. Nothing ran against the database.",
+  llm_invalid_response: "Azure OpenAI did not return a usable statement. Nothing was executed.",
+  llm_invalid_input: "This input cannot be sent for SQL generation.",
+  llm_unavailable: "Azure OpenAI could not complete the request. Nothing was executed.",
+  workspace_access_denied: "Access changed before the query could run.",
   target_query_rejected: "The generated SQL was blocked by the read-only policy. Nothing was run.",
   target_query_failed: "The query failed on the database. No data was changed.",
   target_query_timeout: "The query took longer than the time limit and was stopped.",
   target_unavailable: "The database is not available right now. Nothing was run.",
-};
-
-/** Furthest stage reached for a stopped record, so the trace rail marks the right step. */
-const STOP_STAGE: Partial<Record<QueryStatus, TraceStage>> = {
-  not_generated: "sql",
-  blocked: "checked",
-  failed: "ran",
-  timed_out: "ran",
 };
 
 function toRecord(workspaceId: string, d: ApiQuerySummary | ApiQueryDetail): QueryRecord {
@@ -121,12 +124,14 @@ function toRecord(workspaceId: string, d: ApiQuerySummary | ApiQueryDetail): Que
     question: d.question,
     operation: d.operation === "select" ? "SELECT" : undefined,
     status: d.status,
-    currentStage: STOP_STAGE[d.status],
+    currentStage: detail?.stopped_at ?? undefined,
+    validationStatus: detail?.validation_status,
+    executionStartedAt: detail?.execution_started_at ?? undefined,
     sql: detail?.sql ?? undefined,
     errorMessage: d.error_code ? (ERROR_TEXT[d.error_code] ?? "The question could not be completed.") : undefined,
     submittedAt: d.submitted_at,
     finishedAt: detail?.execution_finished_at ?? undefined,
-    snapshotAt: detail?.execution_finished_at ?? undefined,
+    snapshotAt: detail?.result ? detail.execution_finished_at ?? undefined : undefined,
     durationMs: d.duration_ms ?? undefined,
     result: detail?.result
       ? {

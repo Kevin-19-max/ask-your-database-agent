@@ -75,3 +75,27 @@ it("isolates applicants, requests access without a key, and reloads membership f
   expect(screen.queryByText("Owner only question")).not.toBeInTheDocument();
   expect(screen.getByText("Your recent questions")).toBeInTheDocument();
 });
+
+it.each([
+  ["failed", "llm_not_configured", "not_run", "sql", "Not run", /Azure OpenAI is not configured/],
+  ["blocked", "target_query_rejected", "rejected", "checked", "Rejected", /blocked by the read-only policy/],
+] as const)("shows the stored %s outcome without implying execution", async (status, error_code, validation_status, stopped_at, validation, message) => {
+  const workspace = { id: 1, name: "Local" };
+  vi.stubGlobal("fetch", async (url: string) => {
+    switch (url.slice("/api/v1".length)) {
+      case "/dev/personas": return Response.json([{ sign_in_identifier: owner, role: "owner" }]);
+      case "/me": return Response.json({ user: { sign_in_identifier: owner }, workspace, role: "owner", identity_mode: "development_persona" });
+      case "/workspace": return Response.json({ ...workspace, my_role: "owner", connection: { status: "connected" } });
+      case "/queries/7": return Response.json({ id: 7, question: "What is in stock?", requester: owner,
+        status, error_code, validation_status, stopped_at, execution_started_at: null, execution_finished_at: null,
+        submitted_at: "2026-01-01T00:00:00Z", sql: status === "blocked" ? "SELECT bad FROM products" : null, result: null });
+      default: return Response.json({}, { status: 404 });
+    }
+  });
+  renderDemo("/history/7");
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.getByText(validation)).toBeInTheDocument();
+  expect(screen.getByText("Not started")).toBeInTheDocument();
+  if (status === "blocked") expect(screen.getByText("Rejected SQL")).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+});

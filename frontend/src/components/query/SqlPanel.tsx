@@ -58,7 +58,7 @@ export function SqlPanel({
           {operation && (
             <span className={cn("px-1.5 py-px", isWrite ? "bg-write text-white" : "bg-code-kw text-ink")}>{operation}</span>
           )}
-          <span className="text-code-muted">{lines.length} {lines.length === 1 ? "line" : "lines"} · read-only</span>
+          <span className="text-code-muted">{lines.length} {lines.length === 1 ? "line" : "lines"}</span>
         </span>
         <span className="flex flex-wrap items-center gap-1">
           <CopyButton value={sql} label="Copy SQL" tone="dark" />

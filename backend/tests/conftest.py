@@ -15,7 +15,7 @@ def isolate_application_environment(monkeypatch):
     )]
     previous = [(logger, logger.handlers[:], logger.level, logger.propagate) for logger in loggers]
     for key in list(os.environ):
-        if key.startswith("AYDA_"):
+        if key.startswith(("AYDA_", "AZURE_OPENAI_")):
             monkeypatch.delenv(key)
     try:
         yield
@@ -55,3 +55,10 @@ def sqlite_database(sqlite_settings):
         yield database
     finally:
         database.dispose()
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--live-azure", action="store_true", default=False,
+        help="Explicitly send the synthetic text-to-SQL evaluation to Azure (billable).",
+    )

@@ -60,6 +60,16 @@ export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Pr
             <MetaItem label="Started">{formatTimestamp(record.submittedAt, hour12)}</MetaItem>
             {elapsed !== undefined && <MetaItem label={live ? "Elapsed" : "Duration"}>{formatDuration(elapsed)}</MetaItem>}
             {live && <MetaItem label="Current stage">{stageLabel ?? "Not reported"}</MetaItem>}
+            {record.validationStatus && !live && (
+              <MetaItem label="SQL validation">
+                {{ passed: "Passed", rejected: "Rejected", not_run: "Not run" }[record.validationStatus]}
+              </MetaItem>
+            )}
+            {record.validationStatus && !live && (
+              <MetaItem label="Execution">
+                {record.executionStartedAt ? QUERY_STATUS_LABEL[record.status] : "Not started"}
+              </MetaItem>
+            )}
             {record.operation && <MetaItem label="Operation">{record.operation}</MetaItem>}
           </dl>
         </div>
@@ -84,7 +94,7 @@ export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Pr
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0 lg:sticky lg:top-6 lg:self-start">
-          <QueryTraceRail record={record} demo={serviceMode === "api"} />
+          <QueryTraceRail record={record} readOnly={serviceMode === "api"} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
@@ -100,12 +110,12 @@ export function QuerySheet({ record, mode, myRole, myUserId, databaseLabel }: Pr
               sql={record.sql}
               operation={record.operation}
               collapsible={!isWrite && record.status === "succeeded"}
-              caption={isWrite ? "Statement to review" : "Generated SQL"}
+              caption={record.validationStatus === "rejected" ? "Rejected SQL" : isWrite ? "Statement to review" : "Generated SQL"}
             />
           ) : live ? (
             <div className="border border-dashed border-rule-strong bg-sheet px-4 py-6 text-compact text-ink-3" role="status">
               <span className="micro mr-2">SQL</span>
-              {record.currentStage === "asked" || record.currentStage === "schema" ? "Reading the schema…" : "Generating SQL…"}
+              {serviceMode === "api" ? "Processing question..." : record.currentStage === "asked" || record.currentStage === "schema" ? "Reading the schema…" : "Generating SQL…"}
             </div>
           ) : null}
 

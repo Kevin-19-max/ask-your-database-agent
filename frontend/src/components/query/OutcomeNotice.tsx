@@ -79,6 +79,11 @@ export function OutcomeNotice({ record, actions }: { readonly record: QueryRecor
 
   const copy = COPY[record.status];
   if (!copy) return null;
+  const beforeExecution = !writes && !record.executionStartedAt;
+  const title = beforeExecution && record.status === "failed" ? "The question could not run" : copy.title;
+  const next = beforeExecution && record.status === "failed"
+    ? "Check the service configuration or availability before trying again."
+    : beforeExecution ? "Ask a read-only question naming the data and filters you need." : copy.next;
   return (
     <section
       role={record.status === "cancelled" ? "status" : "alert"}
@@ -87,11 +92,11 @@ export function OutcomeNotice({ record, actions }: { readonly record: QueryRecor
         copy.tone === "write" ? "border-write" : copy.tone === "warn" ? "border-warn" : "border-ink-2",
       )}
     >
-      <h2 className={cn("font-serif text-panel", copy.tone === "write" ? "text-write" : "text-ink")}>{copy.title}</h2>
+      <h2 className={cn("font-serif text-panel", copy.tone === "write" ? "text-write" : "text-ink")}>{title}</h2>
       {record.errorMessage && <p className="mt-1 max-w-2xl text-body text-ink">{record.errorMessage}</p>}
       <p className="mt-2 max-w-2xl text-compact text-ink-2">
         <span className="micro mr-2 text-ink-3">Next</span>
-        {!writes && (record.status === "not_generated" || record.status === "blocked") ? "Choose a supported question on the Ask page." : copy.next}
+        {next}
       </p>
       {record.correlationId && <p className="micro mt-2 text-ink-3">Correlation ID {record.correlationId}</p>}
       {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}

@@ -26,7 +26,7 @@ const asDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "
 export function HistoryPage() {
   const id = useId();
   const { writes } = useServices().capabilities;
-  const statuses: QueryStatus[] = writes ? STATUSES : ["in_progress", "succeeded", "not_generated", "blocked", "failed", "timed_out"];
+  const statuses: QueryStatus[] = writes ? STATUSES : ["in_progress", "succeeded", "not_generated", "blocked", "denied", "failed", "timed_out"];
   const operations: SqlOperation[] = writes ? OPERATIONS : ["SELECT"];
   const ws = useCurrentWorkspace();
   const line = useConnectionLine();

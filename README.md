@@ -1,14 +1,16 @@
 # Ask Your Database Agent
 
 The SRS baseline is `Ask Your Database Agent - SRS.md`, version 1.1 (draft).
-The simplified V1 is a **local demo**: one workspace, one configured SQLite target and predefined
-users. Follow [the SQLite setup](#local-development-with-sqlite-powershell) for React and FastAPI.
+The **local demo** translates standalone questions into read-only SQLite queries using LangGraph,
+MCP and Azure OpenAI. It retains the V1 API, one workspace, one target and predefined users.
+Follow [the SQLite setup](#local-development-with-sqlite-powershell) for React and FastAPI.
 PostgreSQL remains the default application database provider; scripts 08/09 are unchanged.
 
 **Not production-ready:** anyone with access to the demo can choose the Owner. Keep both servers
 on `127.0.0.1`. Only use sample data. Question text, SQL and result snapshots are **not encrypted**.
 There is no real authentication, public registration, password recovery, invitation flow, workspace
-creation UI, connection management, write execution, LangGraph, MCP or PostgreSQL target adapter.
+creation UI, connection management, write execution or PostgreSQL target adapter.
+Questions and selected schema metadata leave the machine for Azure. Never enter secrets or sensitive data.
 
 ## Database boundaries
 
@@ -58,7 +60,7 @@ Environment variables must be injected explicitly. Do not pass a secret env file
 name and existence of all ten mapped tables without reading application rows. Startup performs the
 same check and fails closed. Database failures from the readiness endpoint return HTTP 503.
 This is not full schema/ACL validation; use database verification too. A view or drifted table can
-still satisfy the shallow existence probe. No business endpoints are registered.
+still satisfy the shallow existence probe. Readiness does not test Azure or the target.
 
 ## Local development with SQLite (PowerShell)
 
@@ -77,15 +79,24 @@ $env:AYDA_APP_DB_SQLITE_PATH = 'data\ask_your_database_agent.db'   # optional; t
 .\.venv\Scripts\python.exe -m app.database.sqlite_migrations upgrade
 .\.venv\Scripts\python.exe -m app.database.sqlite_migrations status
 
-# Enable V1 for this shell. Seed once, on an empty development database only.
+# Enable development personas. Seed once, on an empty development database only.
 $env:AYDA_ENVIRONMENT = 'development'
 $env:AYDA_DEV_PERSONAS = 'true'
-./.venv/Scripts/python.exe -m app.seed
+.\.venv\Scripts\python.exe -m app.seed
 
 # Configure one target. Run the sample creation command only once.
 $env:AYDA_TARGET_SQLITE_DATABASE = 'sample.db'
 $env:AYDA_TARGET_SQLITE_ROOT = 'data\targets'                     # optional; this is the default
 .\.venv\Scripts\python.exe -m app.targets.sample
+
+# Backend only. Enter the HTTPS resource origin, not a deployment-specific URL.
+$env:AYDA_LLM_PROVIDER = 'azure_openai'
+$env:AYDA_LLM_TIMEOUT_SECONDS = '30'
+$env:AZURE_OPENAI_ENDPOINT = Read-Host 'Resource origin, e.g. https://your-resource.openai.azure.com'
+$env:AZURE_OPENAI_DEPLOYMENT = Read-Host 'Azure OpenAI deployment name'
+$key = Read-Host 'Azure OpenAI API key' -AsSecureString
+$env:AZURE_OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
+Remove-Variable key
 
 # Start FastAPI, then check http://127.0.0.1:8000/health/ready
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
@@ -126,17 +137,65 @@ the PostgreSQL variables shown above.
 | `AYDA_TARGET_SQLITE_ROOT` | `data/targets` | Only directory target files may be opened from |
 | `AYDA_TARGET_STATEMENT_TIMEOUT_MS` | `30000` | Target query time limit |
 | `AYDA_TARGET_MAX_ROWS` / `AYDA_TARGET_MAX_BYTES` | `1000` / `5242880` | Result caps (truncated, flagged) |
+| `AYDA_LLM_PROVIDER` | `azure_openai` | Only implemented provider |
+| `AYDA_LLM_TIMEOUT_SECONDS` | `30` | Azure request deadline, 1-120 seconds; separate from SQL execution |
+| `AZURE_OPENAI_ENDPOINT` | unset | Azure HTTPS resource origin without a path |
+| `AZURE_OPENAI_DEPLOYMENT` | unset | Deployment name, not necessarily the underlying model ID |
+| `AZURE_OPENAI_API_KEY` | unset | Resource key; backend environment only, never `VITE_*` |
+
+The backend uses HTTPX with `POST /openai/v1/chat/completions`, `api-key` authentication and
+`max_completion_tokens`. Choose a deployment supporting [strict JSON schema outputs](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/structured-outputs).
+No dated API version or Azure SDK is required. The endpoint must be a single resource host under
+`openai.azure.com`, `cognitiveservices.azure.com` or `services.ai.azure.com`. The process reads
+environment variables at startup, not `.env`. Restart after changes. Clear the key when done with
+`Remove-Item Env:AZURE_OPENAI_API_KEY`. Keep the frontend in a separate shell.
+
+Without the Azure settings the UI, workspace and history still work, but generation reports
+`llm_not_configured` after schema retrieval. No preset SQL runs. For `llm_configuration_error`
+check the resource, deployment and key. For `llm_rate_limited` wait before resubmitting.
+`target_unavailable` before generation means to check the SQLite file and discoverable schema.
 
 ### Using the demo
 
-1. On the Desk, choose **Which products are in stock?** and run it. The four examples map to fixed
-   server-side SELECTs against the sample schema. No raw SQL is accepted for execution. Unmatched
-   questions are saved as `not_generated` without executing anything. There is no general NL-to-SQL.
+1. Select Jonas Weber and ask **Which five products have the highest sales revenue?** The four
+   examples are suggestions, not SQL lookups. On the unmodified sample, excluding cancelled orders
+   and multiplying quantity by the current product price gives Ipoh Coffee 230, Chai 180 and
+   Tofu 46.50. Only three products sold on non-cancelled orders. Review the SQL as well as the rows:
+   a valid statement may still misunderstand a question.
 2. Switch personas in the side rail or **Index** drawer. Applicants can request access or refresh
    their status. As the Owner, open **Workspace > Access requests** to approve or reject. Approval
    creates membership in the same transaction; rejection permits a new request.
 3. Switch back to an approved user. They can ask read-only questions and see their own history.
    The Owner sees all workspace history. Opening a snapshot does not run the query again.
+
+### Question workflow
+
+React sends only `{"question":"..."}`. FastAPI rejects extra fields and blank or oversized input.
+`ReadOnlyQueryService` authorizes and commits a plaintext history record **before** the graph runs.
+Each invocation is independent: no memory, previous answers, checkpointing or execution retries.
+
+1. `question_validation` checks the 2,000-character limit and rejects malformed or obvious SQL input.
+2. `schema_retrieval` uses the official MCP client and server in-process, without a listening port.
+   `list_tables` returns main-namespace table names, `describe_table` returns columns, affinities,
+   nullability and keys, and `get_relationships` finds foreign-key joins. The tools accept no SQL,
+   file paths or credentials. SQLite has no native table descriptions; DDL, comments, defaults,
+   views, virtual tables and row samples are not shared. Identifiers use a restricted ASCII subset.
+3. `sql_generation` sends the question and bounded schema as untrusted JSON data. Azure returns
+   `sql` with a statement or `ambiguous`/`unsupported` with null SQL. It has no tools or database
+   connection. Generation failures stop here, with a safe code instead of raw provider diagnostics.
+4. `sql_validation` checks the SQLite syntax tree and resolves references against the selected
+   schema. A rejected statement can be inspected in history but never goes to execution.
+5. `execution` calls back into `ReadOnlyQueryService`, which rechecks membership in a fresh
+   transaction and uses the configured read-only adapter. No application session spans the model call.
+6. `result_handling` saves the final outcome and any capped result. React shows processing while
+   waiting, then the saved SQL, validation, execution timing, rows or error. No simulated progress,
+   generated explanation or automatic execution retry. History reads do not contact Azure.
+
+Discovery ranks names by question tokens and includes foreign-key neighbors. It considers up to
+256 eligible tables, excludes tables over 128 columns and limits model context to eight tables
+and a 24,000-character table budget. Unusual identifiers, very wide tables, generated columns,
+missing relationships or weak name matches can leave relevant data out. SQLite typing and the
+sample revenue convention are not a general business glossary.
 
 ### V1 contract
 
@@ -159,6 +218,10 @@ before a pilot. Never expose demo users or persona headers as production authent
 
 See `/docs` for response models. Unknown identities get 401, forbidden roles 403, out-of-scope
 history details 404 and duplicate pending requests 409. Errors include a correlation ID.
+HTTP 201 means the question was recorded, not necessarily executed. Inspect `status` (`succeeded`,
+`not_generated`, `blocked`, `failed`, `denied`, `timed_out`), `error_code`, `validation_status`
+(`passed`, `rejected`, `not_run`), `stopped_at` and `execution_started_at`. Milestones are derived
+from stored fields, not a live trace. Old V1 records reflect the checks in place at submission.
 
 The workflow commits the question before execution, then stores status, timing, SQL when available,
 error code and capped typed results. `PlaintextHistoryCodec` prefixes values with `plain:v1:` in the
@@ -190,13 +253,22 @@ Only development/test permit that codec. Encryption and existing-data migration 
 
 `app/targets/` keeps customer databases separate from application persistence. The SELECT-only
 MVP applies, in order: backend workspace authorization (`WorkspaceAuthorizer`, active membership in
-the application database), a conservative lexical policy (one statement, must start with
-`SELECT`/`WITH`, no DML/DDL/transaction/`INTO` keywords), and then SQLite's own enforcement:
+the application database), a conservative lexical prefilter, then SQLGlot parsing for SQLite.
+Generated SQL must be one SELECT using known tables and columns. The AST policy allows a limited
+set of expressions and functions; it rejects writes, DDL, `INTO`, locking, recursive CTEs,
+catalogs, qualified database names, placeholders and unknown syntax. Qualification is for checking
+only, not rewriting. Valid SQLite outside this subset may be refused. SQLite adds its own enforcement:
 `mode=ro` handle, `PRAGMA query_only=ON`, an authorizer that permits only SELECT, column reads and
 an allowlist of functions (blocking `sqlite_*`/`pragma_*` tables, `load_extension`, `randomblob`,
 `zeroblob`, …), ATTACH disabled, `trusted_schema=OFF`, a progress-handler time limit, and row/byte
 caps. Target files are addressed by name only and must sit directly inside `AYDA_TARGET_SQLITE_ROOT`.
 Error messages omit SQL, driver text and filesystem paths. Only the backend selects a target.
+The byte cap measures cell data, not JSON transport overhead. Use trusted local sample files only.
+
+A future PostgreSQL **target** needs a separate `TargetDatabaseAdapter` with schema discovery,
+namespace restrictions, PostgreSQL parsing and function rules, a minimally privileged read-only
+role, TLS, server-side timeouts, result limits and live integration tests. Switching the application
+DB provider does not switch the SQL dialect or enable a PostgreSQL target.
 
 ### SQLite limitations (compared with PostgreSQL)
 
@@ -282,7 +354,34 @@ From the repository root after installation:
 .\.venv\Scripts\python.exe -m pytest backend/tests -v
 .\.venv\Scripts\python.exe -m ruff check backend
 .\.venv\Scripts\python.exe -m ruff format --check backend
+Push-Location frontend
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build  # TypeScript and Vite
+Pop-Location
 ```
+
+### Text-to-SQL evaluation
+
+The [evaluation dataset](backend/tests/test_text_to_sql.py) covers 36 answerable and 16 negative
+questions. Each case runs through FastAPI, LangGraph, MCP, validation, SQLite and history as a
+Regular User. Offline tests substitute the Azure HTTP completion only. They check the submitted SQL,
+compare typed result tuples to hand-written answers (ordered for ranking, otherwise multisets),
+reopen the snapshot and count execution calls. Negative cases expect no execution. Other suites
+cover hostile schema metadata, missing targets, timeouts, rate limits and malformed responses.
+
+```powershell
+# From the repository root; no Azure access or running servers needed.
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_text_to_sql.py -q
+
+# Optional, billable: first configure Azure in this shell as shown above.
+# Sends the synthetic questions and sample schema to the deployment. No reference SQL is sent.
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_text_to_sql.py --live-azure -v
+```
+
+The live run uses the same expected rows, not SQL string equality. Differences in column order,
+extra columns or different interpretations can fail cases. Review failures individually; a single
+small fixture cannot establish semantic correctness. Offline results do not measure model accuracy.
 
 Tests never touch existing data: SQLite tests create migrated databases in pytest's temporary
 directory, and the conftest fixture clears `AYDA_APP_DB_*`/`AYDA_TARGET_*` from the environment.
@@ -307,14 +406,14 @@ layer is tested independently, plus timeout, truncation and path-escape cases).
 
 Actual status on this development host (Python 3.13.17, SQLite 3.50.4, Windows):
 
-- `python -m pytest backend/tests`: **244 passed** (including V1 API, seed and history tests).
-  One pre-existing test parsed `timestamptz,` with its trailing comma; the test parser was fixed.
+- `python -m pytest backend/tests`: **335 passed**, including **52 offline evaluation cases**.
+- Frontend: **46 Vitest tests passed**; ESLint, TypeScript and the production build passed.
 - `python -m ruff check backend`: passed.
 - `python -m ruff format --check backend`: the new files are formatted; pre-existing files were
   never ruff-formatted and still report differences. They were not mass-reformatted.
-- SQLite end-to-end smoke test: migration CLI, sample target creation, Uvicorn startup and
-  `/health/ready` returned 200. Browser smoke covered a request, approval, read-only SELECT,
-  requester isolation and an Owner reopening a stored snapshot through the Vite proxy.
+- Browser smoke: Vite, FastAPI, temporary SQLite databases and simulated Azure HTTP responses.
+  Verified a joined revenue query, saved results, role isolation, rejection and rate limiting.
+  **Live Azure was not run**; deployment compatibility and generation quality remain unverified.
 - Existing `tests/verify_database.ps1 -StaticOnly`: not rerun. Previously blocked by Windows
   script execution policy; no policy bypass or policy change was attempted.
 - Live PostgreSQL bootstrap/SQL tests and SQLAlchemy integration tests: **NOT RUN**; no PostgreSQL

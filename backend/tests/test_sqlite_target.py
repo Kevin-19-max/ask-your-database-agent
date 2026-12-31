@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -76,8 +77,8 @@ def test_writes_ddl_pragmas_and_multiple_statements_are_rejected(target, sql):
         "SELECT * FROM sqlite_master",
         "SELECT * FROM pragma_table_info('products')",
         "SELECT load_extension('anything')",
-        "SELECT randomblob(1000000000)",
-        "SELECT zeroblob(1000000000)",
+        "SELECT randomblob(8)",
+        "SELECT zeroblob(8)",
         "SELECT sqlite_version()",
     ],
 )
@@ -86,6 +87,10 @@ def test_database_authorizer_blocks_internal_tables_and_unsafe_functions(target,
     with pytest.raises(TargetQueryRejected) as caught:
         adapter.execute_read_only(sql, QueryLimits())
     assert caught.value.reason == "operation_not_permitted"
+    # The AST now rejects these before SQLite sees them. Exercise the authorizer separately.
+    with closing(adapter._connect()) as connection:
+        with pytest.raises(sqlite3.DatabaseError, match="prohibited|not authorized"):
+            connection.execute(sql)
 
 
 @pytest.mark.parametrize(

@@ -1,8 +1,9 @@
 from dataclasses import dataclass
+from pathlib import Path
 
+from app.agent.provider import SqlProvider
 from app.history.codec import HistoryCodec
 from app.identity import IdentityProvider
-from app.services.read_only_query import SqlGenerator
 from app.targets.base import TargetDatabaseAdapter, TargetDatabaseError, TargetUnavailable
 from app.targets.factory import TargetDatabaseSettings, create_target_adapter
 
@@ -13,14 +14,19 @@ class V1Runtime:
 
     identity: IdentityProvider
     targets: TargetDatabaseSettings
-    generator: SqlGenerator
+    provider: SqlProvider
+    application_file: Path | None
     codec: HistoryCodec | None
 
     def target(self, workspace_id: int) -> TargetDatabaseAdapter:
         # V1 has one workspace and one backend-configured target; nothing is client-selected.
         if not self.targets.sqlite_database:
             raise TargetUnavailable("not_configured")
-        return create_target_adapter(self.targets, database_name=self.targets.sqlite_database)
+        return create_target_adapter(
+            self.targets,
+            database_name=self.targets.sqlite_database,
+            application_file=self.application_file,
+        )
 
     def connection_status(self) -> str:
         if not self.targets.sqlite_database:

@@ -187,6 +187,8 @@ export interface QueryRecord {
   readonly status: QueryStatus;
   /** Furthest stage the service reports as reached (for in-progress records). */
   readonly currentStage?: TraceStage;
+  readonly validationStatus?: "passed" | "rejected" | "not_run";
+  readonly executionStartedAt?: string;
   readonly sql?: string;
   readonly targetTable?: string;
   readonly errorMessage?: string;
